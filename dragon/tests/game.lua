@@ -41,6 +41,7 @@ end
 local function spawn(_, _, pos)
     local actor = object({ SkeletalMeshComponent = object(), pos = pos })
     game.actor = actor
+    game.spawned[#game.spawned+1] = actor
     local comp = actor.SkeletalMeshComponent
     function actor:SetActorEnableCollision(b) self.collision = b end
     function actor:SetActorScale3D(scale) self.scale = scale end
@@ -52,6 +53,16 @@ local function spawn(_, _, pos)
     function comp:IsPlaying() return true end
     function comp:GetPosition() return self.position end
     function comp:SetPlayRate(rate) self.rate = rate end
+    function comp:SetPosition(position) self.position = position end
+    comp.slots = { object(), object() }
+    function comp:GetNumMaterials() return #self.slots end
+    function comp:GetMaterial(i) return self.slots[i + 1] end
+    function comp:CreateDynamicMaterialInstance(i)
+        local m = object({ params = {} })
+        function m:SetScalarParameterValue(name, value) self.params[name] = value end
+        self.slots[i + 1] = m
+        return m
+    end
     return actor
 end
 
@@ -62,11 +73,14 @@ package.preload.UEHelpers = function()
     }
 end
 
-return function(mode, lethal)
+return function(mode, lethal, records)
     nextId = 0
-    game = { now = 0, keys = {}, queue = {}, messages = {}, clips = {}, raids = {}, world = object({ SpawnActor = spawn }) }
+    game = { now = 0, keys = {}, queue = {}, messages = {}, clips = {}, raids = {}, spawned = {}, world = object({ SpawnActor = spawn }) }
     local g = game
-    g.pawn = object({ isMainPlayer = true, commandedSquads = array({ 1 }), enemySquads = array({ {Value=2} }) })
+    g.pawn = object({ isMainPlayer = true, commandedSquads = array({ 1 }), enemySquads = array({ {Value=2} }),
+                      lordsName = { ToString = function() return g.lord end } })
+    g.lord, g.treasury = "Ser Test", 0
+    function g.pawn:ChangeTreasury(n) g.treasury = g.treasury + n end
     g.pc = object({ Pawn = g.pawn })
     g.enemy = object({ isMainPlayer = false })
     g.ox = unit(g.pawn, -1, 400)
@@ -113,6 +127,19 @@ return function(mode, lethal)
         for _, u in ipairs(g.raiders) do g.units[#g.units+1] = u end
         if g.failHide then g.raiders[2].hideVAMPSLot = function() error("simulated renderer failure") end end
     end
+    g.engine.buildingArr = array({})
+    -- A building at x with the given families. Options: owner, type, unbuilt.
+    function g.building(x, families, opts)
+        opts = opts or {}
+        local ids = {}
+        for i = 1, families do ids[i] = i end
+        local b = object({ ownerPawn = opts.owner or g.pawn, assignedFamilyIDs = ids, numActiveWorkerFamilies = families,
+                           Data = { bType = opts.type or 14, constructed = not opts.unbuilt }, stock = {} })
+        function b:K2_GetActorLocation() return { X = x, Y = 0, Z = 0 } end
+        function b:addToInventory(good) self.stock[good.Type] = (self.stock[good.Type] or 0) + good.amt end
+        g.engine.buildingArr[#g.engine.buildingArr+1] = b
+        return b
+    end
     g.weather = object()
     setmetatable(g.weather, { __index = function(_, k) if k == "Year" then return g.year end end })
     function FindFirstOf(name)
@@ -138,6 +165,9 @@ return function(mode, lethal)
     local cfg = require("wyrm.config")
     cfg.mode, cfg.lethal = mode or "observe", lethal == true
     cfg.arrival.frequency, cfg.arrival.averageDays.frequent = "off", 200
+    g.file = records or os.tmpname()
+    if not records then os.remove(g.file) end
+    cfg.carcass.file = g.file
     local env = setmetatable({print = function(msg) g.messages[#g.messages+1] = msg end}, {__index=_G})
     assert(loadfile("mod/ManorLordsDragon/Scripts/main.lua", "t", env))()
     return g

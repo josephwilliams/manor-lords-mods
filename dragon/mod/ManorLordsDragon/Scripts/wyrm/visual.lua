@@ -15,10 +15,11 @@ local function transform(p, config)
            { Pitch = 0, Roll = 0, Yaw = p.yaw }
 end
 
-function Visual.spawn(world, config, pose, preview)
+-- only names the single clip a preview or a carcass needs. Without it every clip is checked.
+function Visual.spawn(world, config, pose, only)
     local mesh = asset(config, config.mesh, "SkeletalMesh")
     for kind, name in pairs(config.clips) do
-        if not preview or kind == "idle" then
+        if not only or kind == only then
             local clip = asset(config, name, "AnimSequence")
             assert(World.same(mesh:GetSkeleton(), clip.Skeleton), "incompatible skeleton: " .. name)
             assert(clip:GetPlayLength() > 0, "empty clip: " .. name)
@@ -37,7 +38,7 @@ function Visual.spawn(world, config, pose, preview)
         self.component = actor.SkeletalMeshComponent
         self.component:SetSkeletalMeshAsset(mesh)
         assert(World.same(self.component:GetSkeletalMeshAsset(), mesh), "mesh assignment failed")
-        self:show({ clip = "idle", pose = pose }, 0)
+        self:show({ clip = only or "idle", pose = pose }, 0)
     end)
     if not ok then self:destroy() error(err) end
     return self
@@ -82,6 +83,28 @@ function Visual:progress()
         assert(World.valid(self.component), "lost dragon visual")
         return self.component:GetPosition() / self.length
     end
+end
+
+-- A carcass holds the last frame of the death clip.
+function Visual.carcass(world, config, pose)
+    local self = Visual.spawn(world, config, pose, "death")
+    local ok, err = pcall(function() self.component:SetPosition(self.length, false) end)
+    if not ok then self:destroy() error(err) end
+    return self
+end
+
+-- Materials without the rot parameter ignore it. The dynamic instances belong to the component.
+function Visual:decay(pose, rot, sink)
+    if not self.materials then
+        self.materials = {}
+        for i = 0, self.component:GetNumMaterials() - 1 do
+            local m = self.component:CreateDynamicMaterialInstance(i, self.component:GetMaterial(i), FName("WyrmRot" .. i))
+            assert(World.valid(m), "cannot make a dynamic material for slot " .. i)
+            self.materials[#self.materials+1] = m
+        end
+    end
+    for _, m in ipairs(self.materials) do m:SetScalarParameterValue(FName(self.config.carcass.rotParameter), rot) end
+    self:place({ x = pose.x, y = pose.y, z = pose.z - sink, yaw = pose.yaw })
 end
 
 function Visual:destroy()

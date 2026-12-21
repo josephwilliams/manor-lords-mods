@@ -14,5 +14,6 @@
 *.zip
 *.log
 *.sav
+carcasses.txt
 .DS_Store
 __pycache__/

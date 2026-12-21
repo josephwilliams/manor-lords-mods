@@ -74,9 +74,10 @@ function Encounter:step(now, members, soldiers, fraction)
     local c = self.config
     if #members == 0 or self.diedAt then
         assert(self.pose, "cannot attach an empty squad")
+        local died = not self.diedAt
         self.diedAt = self.diedAt or now
         self.attack = nil
-        return { pose = self.pose, clip = "death", hits = {}, finished = now - self.diedAt >= c.deathHold }
+        return { pose = self.pose, clip = "death", hits = {}, died = died, finished = now - self.diedAt >= c.deathHold }
     end
 
     self.pose = pose(members, self.pose, dt, c)

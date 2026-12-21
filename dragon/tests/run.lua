@@ -2,6 +2,7 @@ package.path = "mod/ManorLordsDragon/Scripts/?.lua;tests/?.lua;" .. package.path
 local config = require("wyrm.config")
 local Encounter = require("wyrm.encounter")
 local Arrival = require("wyrm.arrival")
+local Carcass = require("wyrm.carcass")
 local game = require("game")
 local count = 0
 local function test(title, run)
@@ -237,14 +238,91 @@ test("only explicit wrap damage can kill, driven by the playing clip", function(
     assert(g.player.dead and not g.villager.dead and not g.neutral.dead and not g.ox.dead)
 end)
 
-test("known corpses remain masked during the death clip", function()
+test("a wrapped dragon pays once, then stays as a carcass over hidden bodies", function()
     local g = game("wrap")
     g.start()
     g.a.dead, g.b.dead, g.a.visible[0] = true, true, true
     g.step(0.1)
     assert(not g.a.visible[0] and g.actor.SkeletalMeshComponent.clip.name:find("A_Death"))
+    assert(g.treasury == config.carcass.gold and g.logged("Treasury +" .. config.carcass.gold))
     g.step(0.2 + config.deathHold)
-    assert(g.actor.destroyed and g.a.visible[0] and not g.player.dead)
+    g.step(0.3 + config.deathHold)
+    assert(not g.actor.destroyed and not g.a.visible[0] and g.a.bHidden and not g.player.dead)
+    assert(g.treasury == config.carcass.gold and g.logged("rot over the coming days"))
+    local saved = Carcass.load(g.file)
+    assert(#saved == 1 and saved[1].lord == "Ser Test" and saved[1].day == 100 and saved[1].x == 0)
+    os.remove(g.file)
+end)
+
+test("follow leaves a carcass without gold, observe leaves nothing", function()
+    for _, mode in ipairs({ "follow", "observe" }) do
+        local g = game(mode)
+        g.start()
+        g.a.dead, g.b.dead = true, true
+        g.step(0.1)
+        g.step(0.2 + config.deathHold)
+        assert(g.treasury == 0)
+        assert(#Carcass.load(g.file) == (mode == "follow" and 1 or 0))
+        if mode == "follow" then assert(not g.actor.destroyed) else assert(not g.actor) end
+        os.remove(g.file)
+    end
+end)
+
+test("carcass stages, record format and missing files", function()
+    local c = config.carcass
+    local r = { day = 10 }
+    local s = Carcass.state(r, 10, c)
+    assert(s.rot == 0 and s.sink == 0 and not s.gone)
+    s = Carcass.state(r, 10 + c.rotDays / 2, c)
+    assert(s.rot == 0.5 and s.sink == 0)
+    s = Carcass.state(r, 10 + c.rotDays + c.sinkDays / 3, c)
+    assert(s.rot == 1 and math.abs(s.sink - c.sinkDepth / 3) < 1e-9 and not s.gone)
+    assert(Carcass.state(r, 10 + c.rotDays + c.sinkDays, c).gone)
+    local records = { { lord = "Ser\tOdd\nName", day = 7, x = -1.25, y = 2, z = 3, yaw = -179.5 } }
+    local back = Carcass.decode(Carcass.encode(records))
+    assert(back[1].lord == "Ser Odd Name" and back[1].day == 7 and back[1].x == -1.2 and back[1].yaw == -179.5)
+    assert(#Carcass.load("/nonexistent/carcasses.txt") == 0)
+    assert(not pcall(Carcass.decode, "broken line\n"))
+end)
+
+test("the carcass rots by day, sinks, then rots away and is forgotten", function()
+    local g = game("wrap")
+    g.start()
+    g.a.dead, g.b.dead = true, true
+    g.step(0.1)
+    g.step(0.2 + config.deathHold)
+    local actor, c = g.actor, config.carcass
+    local comp = actor.SkeletalMeshComponent
+    local alive = 0
+    for _, a in ipairs(g.spawned) do if not a.destroyed then alive = alive + 1 end end
+    assert(alive == 1, "one dragon body, not a rebuilt copy beside it")
+    g.days = 100 + c.rotDays // 2
+    g.step(10)
+    assert(comp.slots[1].params.Rot == 0.5 and comp.slots[2].params.Rot == 0.5 and actor.pos.Z == 0)
+    g.days = 100 + c.rotDays + c.sinkDays // 3
+    g.step(11)
+    assert(comp.slots[1].params.Rot == 1 and actor.pos.Z == -c.sinkDepth / 3)
+    g.days = 100 + c.rotDays + c.sinkDays
+    g.step(12)
+    assert(actor.destroyed and #Carcass.load(g.file) == 0 and g.logged("rotted away"))
+    os.remove(g.file)
+end)
+
+test("after a load the carcass returns for its lord only, holding the death pose", function()
+    local file = os.tmpname()
+    Carcass.save(file, { { lord = "Ser Test", day = 90, x = 5, y = 6, z = 7, yaw = 45 },
+                         { lord = "Someone Else", day = 90, x = 1, y = 1, z = 1, yaw = 0 },
+                         { lord = "Ser Test", day = 150, x = 9, y = 9, z = 9, yaw = 0 } })
+    local g = game("observe", false, file)
+    g.step(1)
+    local comp = g.actor.SkeletalMeshComponent
+    assert(g.actor.pos.X == 5 and comp.clip.name:find("A_Death") and comp.position == 2 and not comp.loop)
+    local first = g.actor
+    g.loadMap()
+    assert(first.destroyed)
+    g.step(2)
+    assert(g.actor ~= first and g.actor.pos.X == 5 and #Carcass.load(file) == 3)
+    os.remove(file)
 end)
 
 test("summoning wraps the smallest new hostile squad", function()
@@ -296,6 +374,84 @@ test("a scheduled dragon that fails mid-start leaves the squad restored", functi
     g.days = 101
     g.step(2)
     assert(g.logged("Aborting") and not g.raiders[1].bHidden and g.raiders[1].att == 17 and g.actor.destroyed)
+end)
+
+test("a broken carcass does not stop dragons from arriving", function()
+    local file = os.tmpname()
+    Carcass.save(file, { { lord = "Ser Test", day = 90, x = 5, y = 6, z = 7, yaw = 45 } })
+    local g = game("observe", false, file)
+    g.missing = "A_Death"
+    g.loadMap()
+    local cfg = require("wyrm.config")
+    cfg.arrival.frequency, cfg.arrival.averageDays.frequent = "frequent", 1
+    g.step(1)
+    g.days = 101
+    g.step(2)
+    assert(g.logged("Carcass check") and g.logged("Starting observe"))
+    os.remove(file)
+end)
+
+test("butchery follows the rot windows and runs out", function()
+    local w = config.carcass.work
+    local r = {}
+    local function got(list) local t = {} for _, g in ipairs(list) do t[g.name] = g.amount end return t end
+    local t = got(Carcass.harvest(r, 0.1, 3, w))
+    assert(t.meat == 12 and t.hides == 3 and not t.dung)
+    t = got(Carcass.harvest(r, 0.5, 2, w))
+    assert(not t.meat and t.hides == 2 and t.dung == 6)
+    assert(#Carcass.harvest(r, 0.5, 0, w) == 0)
+    for _ = 1, 20 do Carcass.harvest(r, 0.5, 3, w) end
+    assert(r.taken[3] == 20 and r.taken[300] == 60 and r.taken[147] == 12)
+    assert(#Carcass.harvest(r, 0.95, 3, w) == 0)
+end)
+
+test("goods split in whole units by families", function()
+    local p = Carcass.split(7, { 2, 1 })
+    assert(p[1] == 5 and p[2] == 2)
+    p = Carcass.split(3, { 1, 1, 1 })
+    assert(p[1] == 1 and p[2] == 1 and p[3] == 1)
+    p = Carcass.split(1, { 1, 3 })
+    assert(p[1] == 0 and p[2] == 1)
+    assert(next(Carcass.split(5, { 0, 0 })) == nil)
+end)
+
+test("work progress survives the record file, old records still load", function()
+    local r = { lord = "Ser Test", day = 5, x = 1, y = 2, z = 3, yaw = 4, workedDay = 9, taken = { [147] = 12, [3] = 4 } }
+    local back = Carcass.decode(Carcass.encode({ r, { lord = "B", day = 1, x = 0, y = 0, z = 0, yaw = 0 } }))
+    assert(back[1].workedDay == 9 and back[1].taken[147] == 12 and back[1].taken[3] == 4)
+    assert(back[2].workedDay == nil and next(back[2].taken) == nil)
+    local old = Carcass.decode("Ser Test\t5\t1.0\t2.0\t3.0\t4.0\n")
+    assert(old[1].day == 5 and old[1].workedDay == nil)
+end)
+
+test("nearby families butcher the carcass into their own camps", function()
+    local g = game("wrap")
+    local near, also = g.building(1000, 2), g.building(-1500, 2)
+    local far = g.building(9000, 3)
+    local rival = g.building(500, 3, { owner = g.enemy })
+    local unbuilt = g.building(500, 3, { unbuilt = true })
+    local other = g.building(500, 3, { type = 25 })
+    g.start()
+    g.a.dead, g.b.dead = true, true
+    g.step(0.1)
+    g.step(0.2 + config.deathHold)
+    g.step(10)
+    assert(next(near.stock) == nil)
+    g.days = 101
+    g.step(11)
+    assert(near.stock[147] == 6 and also.stock[147] == 6 and near.stock[3] == 2 and also.stock[3] == 1)
+    assert(not near.stock[300] and g.logged("3 families worked the carcass: +12 meat, +3 hides"))
+    for _, b in ipairs({ far, rival, unbuilt, other }) do assert(next(b.stock) == nil) end
+    g.days = 110
+    g.step(12)
+    assert(near.stock[147] + also.stock[147] == 48 and near.stock[3] + also.stock[3] == 12)
+    assert(near.stock[300] + also.stock[300] == 18)
+    local saved = Carcass.load(g.file)[1]
+    assert(saved.workedDay == 110 and saved.taken[147] == 48 and saved.taken[300] == 18)
+    g.days = 105
+    g.step(13)
+    assert(near.stock[147] + also.stock[147] == 48)
+    os.remove(g.file)
 end)
 
 print(count .. " tests passed")

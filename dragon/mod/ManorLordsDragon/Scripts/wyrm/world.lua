@@ -103,7 +103,9 @@ end
 function World.calendar()
     local weather = FindFirstOf("WeatherMaster")
     assert(World.valid(weather), "no WeatherMaster, load a village")
-    return number(engine():getDaysTotal(), "getDaysTotal"), number(weather.Year, "WeatherMaster.Year")
+    local days = number(engine():getDaysTotal(), "getDaysTotal")
+    assert(math.type(days) == "integer", "getDaysTotal is not a whole number")
+    return days, number(weather.Year, "WeatherMaster.Year")
 end
 
 function World.hostile(pawn)
@@ -114,6 +116,36 @@ end
 -- A zero centre lets the game choose where the raiders enter, as Sandbox Toolbox does on 0.8.117.
 function World.summonRaid()
     engine():spawnRaiders(1, { X = 0, Y = 0, Z = 0 })
+end
+
+function World.lord(pawn)
+    local name = pawn.lordsName:ToString()
+    assert(type(name) == "string" and name ~= "", "missing PawnCPP.lordsName")
+    return name
+end
+
+function World.reward(pawn, gold)
+    pawn:ChangeTreasury(gold)
+end
+
+-- The player's own finished workplaces of the configured types within reach of a carcass.
+function World.workplaces(pawn, pose, work)
+    local sites = {}
+    engine().buildingArr:ForEach(function(_, entry)
+        local b = entry:get()
+        if World.valid(b) and work.workplaces[b.Data.bType] and b.Data.constructed == true
+            and World.same(b.ownerPawn, pawn) then
+            local at = b:K2_GetActorLocation()
+            if (at.X - pose.x)^2 + (at.Y - pose.y)^2 <= work.reach^2 then
+                sites[#sites+1] = { building = b, families = #b.assignedFamilyIDs }
+            end
+        end
+    end)
+    return sites
+end
+
+function World.deposit(building, item, amount)
+    building:addToInventory({ Type = item, amt = amount })
 end
 
 function World.nearOx(pawn)
@@ -179,6 +211,21 @@ end
 function World.inspect(log)
     local ok, day, year = pcall(World.calendar)
     log(ok and ("Day %d, year %d"):format(day, year) or ("No calendar: " .. tostring(day)))
+    -- Families and native output of each player workplace, to calibrate carcass work.
+    pcall(function()
+        local pawn = World.player()
+        engine().buildingArr:ForEach(function(_, entry)
+            local b = entry:get()
+            if World.valid(b) and World.same(b.ownerPawn, pawn) and b.Data.constructed == true then
+                local goods = {}
+                b:getProducingGoods(true):ForEach(function(_, g) goods[#goods+1] = tostring(g:get()) end)
+                if #goods > 0 then
+                    log(("Workplace type %d: %d assigned, %d active, max %d families, makes %s"):format(b.Data.bType,
+                        #b.assignedFamilyIDs, b.numActiveWorkerFamilies, b:getMaxWorkerFamilies(), table.concat(goods, ",")))
+                end
+            end
+        end)
+    end)
     local seen = {}
     for _, name in ipairs({ "PawnCPP", "SquadComponent", "SMUnit" }) do
         local obj = FindFirstOf(name)

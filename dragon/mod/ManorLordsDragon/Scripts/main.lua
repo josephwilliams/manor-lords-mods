@@ -4,12 +4,18 @@ local World = require("wyrm.world")
 local Visual = require("wyrm.visual")
 local Mask = require("wyrm.mask")
 local Arrival = require("wyrm.arrival")
+local Carcass = require("wyrm.carcass")
 
 local selected, active, pending
 local schedule = Arrival.new(config)
 local function log(message)
     print("[ManorLordsDragon] " .. message .. "\n")
 end
+
+local here = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("\\", "/")
+local store = config.carcass.file or ((here:match("^(.*)/[^/]*/[^/]*$") or ".") .. "/carcasses.txt")
+local records = Carcass.load(store)
+local carcasses, attached = {}, nil   -- live carcass visuals and the world they belong to
 
 local function stop()
     local old = active
@@ -57,7 +63,7 @@ local function preview()
     stop()
     local pawn = World.player()
     local pose = World.nearOx(pawn)
-    active = { visual = Visual.spawn(pawn:GetWorld(), config, pose, true) }
+    active = { visual = Visual.spawn(pawn:GetWorld(), config, pose, "idle") }
     log(("Idle preview near an ox at (%.0f, %.0f, %.0f). Ctrl+Shift+F10 removes it"):format(pose.x, pose.y, pose.z))
 end
 
@@ -69,6 +75,32 @@ local function glide(session)
     end)
 end
 
+-- Gold only for a wrapped squad: in observe and follow it is still an ordinary raid.
+local function fallen(session, frame)
+    if session.mode == "observe" then return end
+    local p = frame.pose
+    local record = { lord = World.lord(session.pawn), day = World.calendar(), x = p.x, y = p.y, z = p.z, yaw = p.yaw }
+    if session.mode == "wrap" and config.carcass.gold > 0 then
+        World.reward(session.pawn, config.carcass.gold)
+        log(("The dragon is dead. Treasury +%d"):format(config.carcass.gold))
+    end
+    records[#records+1] = record
+    Carcass.save(store, records)
+    session.record = record
+end
+
+-- The body stays. The fallen proxy soldiers stay hidden beneath it, so the mask is dropped, not restored.
+local function rest(session)
+    if session.visual and session.record then
+        carcasses[#carcasses+1] = { record = session.record, visual = session.visual }
+        attached = attached or session.world
+        session.visual = nil
+        session.mask = nil
+        log("The carcass will rot over the coming days")
+    end
+    stop()
+end
+
 local function tick(session)
     if session ~= active then return end
     local members, soldiers, targets = World.sample(session)
@@ -76,7 +108,8 @@ local function tick(session)
     local visual = session.visual
     local fraction = visual and visual:progress()
     local frame = session.encounter:step(now, members, soldiers, fraction)
-    if frame.finished then stop() return end
+    if frame.died then fallen(session, frame) end
+    if frame.finished then rest(session) return end
     if session.mode == "wrap" and frame.clip ~= "death" then
         assert(not frame.scattered, "formation exceeds the dragon footprint")
     end
@@ -160,23 +193,97 @@ local function summon()
     adopt()
 end
 
--- Runs for the whole session, including menus, where reading the village fails quietly.
-local lastProblem
-local function watch()
-    local ok, err = pcall(function()
-        if pending then
-            adopt()
-        elseif not active and config.arrival.frequency ~= "off" then
-            local day, year = World.calendar()
-            if schedule:due(day, year) then
-                log(("A dragon comes on day %d of year %d"):format(day, year))
-                summon()
+local function forget(record)
+    for i, r in ipairs(records) do
+        if r == record then table.remove(records, i) break end
+    end
+    Carcass.save(store, records)
+end
+
+-- Once per new day, nearby families butcher the carcass. Days missed while the game was elsewhere
+-- are caught up to three at a time. A rewound day does nothing.
+local function work(record, pawn, day)
+    local w = config.carcass.work
+    if day <= (record.workedDay or record.day) then return end
+    local sites = World.workplaces(pawn, record, w)
+    local shares, families = {}, 0
+    for i, s in ipairs(sites) do shares[i], families = s.families, families + s.families end
+    families = math.min(families, w.maxFamilies)
+    local got = {}
+    for d = math.max((record.workedDay or record.day) + 1, day - 2), day do
+        local rot = Carcass.state(record, d, config.carcass).rot
+        for _, g in ipairs(Carcass.harvest(record, rot, families, w)) do
+            for i, part in ipairs(Carcass.split(g.amount, shares)) do
+                if part > 0 then World.deposit(sites[i].building, g.item, part) end
+            end
+            got[#got+1] = ("+%d %s"):format(g.amount, g.name)
+        end
+    end
+    record.workedDay = day
+    Carcass.save(store, records)
+    if #got > 0 then log(("%d families worked the carcass: %s"):format(families, table.concat(got, ", "))) end
+end
+
+-- After a load the old carcass actors are gone with their world. Rebuild this lord's carcasses that
+-- died on or before today. A save from before the death shows none.
+local function tend()
+    if #records == 0 then return end
+    local pawn = World.player()
+    local world = pawn:GetWorld()
+    local day = World.calendar()
+    if not World.same(attached, world) then
+        for _, c in ipairs(carcasses) do pcall(c.visual.destroy, c.visual) end
+        carcasses, attached = {}, world
+        local lord = World.lord(pawn)
+        for _, r in ipairs(records) do
+            -- A dragon still in its death clip becomes this carcass itself (rest), so skip its record.
+            if r ~= (active and active.record) and r.lord == lord and day >= r.day
+                and not Carcass.state(r, day, config.carcass).gone then
+                carcasses[#carcasses+1] = { record = r, visual = Visual.carcass(world, config, r) }
             end
         end
-    end)
-    if not ok and tostring(err) ~= lastProblem then log("Arrival check: " .. tostring(err)) end
-    lastProblem = not ok and tostring(err) or nil
-    if not ok then pending = nil end
+    end
+    for i = #carcasses, 1, -1 do
+        local c = carcasses[i]
+        local s = Carcass.state(c.record, day, config.carcass)
+        if s.gone then
+            c.visual:destroy()
+            table.remove(carcasses, i)
+            forget(c.record)
+            log("A dragon carcass has rotted away")
+        else
+            c.visual:decay(c.record, s.rot, s.sink)
+            work(c.record, pawn, day)
+        end
+    end
+end
+
+local function arrive()
+    if pending then
+        adopt()
+    elseif not active and config.arrival.frequency ~= "off" then
+        local day, year = World.calendar()
+        if schedule:due(day, year) then
+            log(("A dragon comes on day %d of year %d"):format(day, year))
+            summon()
+        end
+    end
+end
+
+-- Each check reports a new problem once, and one failing check never blocks the other.
+local problems = {}
+local function quietly(name, fn)
+    local ok, err = pcall(fn)
+    local text = not ok and tostring(err) or nil
+    if text and text ~= problems[name] then log(name .. ": " .. text) end
+    problems[name] = text
+    return ok
+end
+
+-- Runs for the whole session, including menus, where reading the village fails quietly.
+local function watch()
+    quietly("Carcass check", tend)
+    if not quietly("Arrival check", arrive) then pending = nil end
     ExecuteInGameThreadWithDelay(1000, watch)
 end
 
@@ -194,6 +301,8 @@ bind(Key.F10, stop)
 bind(Key.F11, summon)
 RegisterLoadMapPreHook(function()
     stop()
+    for _, c in ipairs(carcasses) do pcall(c.visual.destroy, c.visual) end
+    carcasses, attached = {}, nil
     pending = nil
     schedule:reset()
 end)

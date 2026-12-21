@@ -29,6 +29,10 @@ Edit [config.lua](mod/ManorLordsDragon/Scripts/wyrm/config.lua) with the game cl
 | `follow` | Add the animated mesh. Keep the squad visible and use actual clip progress for predicted hits. |
 | `wrap` | Also mask bodies, equipment and banners, raise morale and zero four attack fields. Abort if more than a quarter of the soldiers stay outside the configured footprint for three seconds. |
 
+When the squad is wiped out in `follow` or `wrap`, the body stays as a carcass. It holds the last frame of the death clip, rots over the following game days, then sinks and disappears. In `wrap` the fallen proxy soldiers stay hidden under it, and the lord's treasury gains `carcass.gold` once. The game does not save script-spawned actors, so the mod records each carcass in `carcasses.txt` beside the `Scripts` folder and rebuilds it after a load. Delete that file with the game closed to clear every carcass.
+
+To work a carcass, build a hunting camp within 40 metres of it and assign families as usual. Once a day, up to three families across the camps in reach butcher it. Meat comes while it is fresh, hides until it is well rotten, and dung in the middle stage. The goods go into the camps' own storage. Each good has a fixed total, so the carcass runs out. The workplace types, reach and yields are in `carcass.work` in the config.
+
 **Keep `lethal = false` while validating the mod.** Setting it to true in `wrap` invokes a game death function on player soldiers in reach at contact. Stopping cannot undo casualties or recover a save. Native combat still runs in every mode. Never overwrite a real campaign during testing.
 
 ## Development

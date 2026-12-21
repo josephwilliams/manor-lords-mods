@@ -15,7 +15,9 @@ The first visual milestone is a single grounded, idle animal beside a familiar o
 | A_Walk | Animation Sequence | Looped at a rate scaled by measured speed |
 | A_Bite | Animation Sequence | One shot, initial contact at 43% |
 | A_TailSwipe | Animation Sequence | One shot, initial contact at 57% |
-| A_Death | Animation Sequence | One shot, default six-second hold including playback |
+| A_Death | Animation Sequence | One shot. Its last frame is the carcass pose, so end lying at rest |
+
+Give each dragon material a scalar parameter named `Rot`. The script raises it from 0 (fresh) to 1 (rotten) over `carcass.rotDays` game days. Drive darkening, dried skin, flies or exposed bone from it. A material without the parameter simply does not rot.
 
 4. Package only your mod content with a compatible Windows mod cooking workflow. Verify that the game mounts it and registers the object paths. For example, the mesh must resolve as `/Game/ManorLordsDragon/SK_Wyrm.SK_Wyrm`. The Lua ZIP does not cook, mount or register assets. A successful editor preview alone cannot establish that the game will load the package.
 5. Load a test village with an ox. Press **Ctrl+Shift+F8**. The script logs the spawn coordinates. It uses the ox's height without a terrain trace, so start on level ground. Press **Ctrl+Shift+F10** to remove it.
