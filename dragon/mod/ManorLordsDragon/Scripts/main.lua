@@ -3,8 +3,10 @@ local Encounter = require("wyrm.encounter")
 local World = require("wyrm.world")
 local Visual = require("wyrm.visual")
 local Mask = require("wyrm.mask")
+local Arrival = require("wyrm.arrival")
 
-local selected, active
+local selected, active, pending
+local schedule = Arrival.new(config)
 local function log(message)
     print("[ManorLordsDragon] " .. message .. "\n")
 end
@@ -59,6 +61,14 @@ local function preview()
     log(("Idle preview near an ox at (%.0f, %.0f, %.0f). Ctrl+Shift+F10 removes it"):format(pose.x, pose.y, pose.z))
 end
 
+local function glide(session)
+    if session ~= active then return end
+    session.visual:glide(World.time(session.pawn))
+    ExecuteInGameThreadWithDelay(config.frameMs, function()
+        guarded(function() glide(session) end)
+    end)
+end
+
 local function tick(session)
     if session ~= active then return end
     local members, soldiers, targets = World.sample(session)
@@ -68,14 +78,16 @@ local function tick(session)
     local frame = session.encounter:step(now, members, soldiers, fraction)
     if frame.finished then stop() return end
     if session.mode == "wrap" and frame.clip ~= "death" then
-        assert(frame.fits, "formation exceeds the dragon footprint")
+        assert(not frame.scattered, "formation exceeds the dragon footprint")
     end
     if session.mode ~= "observe" then
-        if not visual then
+        local first = not visual
+        if first then
             visual = Visual.spawn(session.world, config, frame.pose, false)
             session.visual = visual
         end
-        visual:show(frame)
+        visual:show(frame, now)
+        if first then glide(session) end
     end
     if session.mode == "wrap" then
         session.mask = session.mask or Mask.new(session.group.units, config)
@@ -120,6 +132,54 @@ local function start()
     tick(active)
 end
 
+-- The raid can take a moment to appear. Wrap the smallest new hostile squad, which best fits the body.
+local function adopt()
+    local pawn = World.player()
+    local groups, ids = World.scan(pawn)
+    local pick
+    for _, id in ipairs(ids) do
+        if not pending.before[id] and (not pick or #groups[id].units < #pick.units) then pick = groups[id] end
+    end
+    if pick then
+        pending = nil
+        selected = pick
+        log(("The dragon is squad %d with %d soldiers"):format(pick.id, #pick.units))
+        guarded(start)  -- a failed start must undo the mask, as with the hotkeys
+    elseif World.time(pawn) - pending.at > config.arrival.waitSeconds then
+        pending = nil
+        log("No new hostile squad appeared. The raid may have been refused")
+    end
+end
+
+local function summon()
+    if active or pending then log("A dragon is already here") return end
+    local pawn = World.player()
+    pending = { before = World.hostile(pawn), at = World.time(pawn) }
+    World.summonRaid()
+    log("Raid requested, waiting for the new hostile squad")
+    adopt()
+end
+
+-- Runs for the whole session, including menus, where reading the village fails quietly.
+local lastProblem
+local function watch()
+    local ok, err = pcall(function()
+        if pending then
+            adopt()
+        elseif not active and config.arrival.frequency ~= "off" then
+            local day, year = World.calendar()
+            if schedule:due(day, year) then
+                log(("A dragon comes on day %d of year %d"):format(day, year))
+                summon()
+            end
+        end
+    end)
+    if not ok and tostring(err) ~= lastProblem then log("Arrival check: " .. tostring(err)) end
+    lastProblem = not ok and tostring(err) or nil
+    if not ok then pending = nil end
+    ExecuteInGameThreadWithDelay(1000, watch)
+end
+
 local function bind(key, action)
     RegisterKeyBind(key, {ModifierKey.CONTROL, ModifierKey.SHIFT}, function()
         ExecuteInGameThread(function() guarded(action) end)
@@ -131,5 +191,12 @@ bind(Key.F7, selectNext)
 bind(Key.F8, preview)
 bind(Key.F9, start)
 bind(Key.F10, stop)
-RegisterLoadMapPreHook(function() stop() end)
-log("Ready (" .. config.mode .. "). Ctrl+Shift plus F6 inspect, F7 select, F8 preview, F9 start, F10 stop")
+bind(Key.F11, summon)
+RegisterLoadMapPreHook(function()
+    stop()
+    pending = nil
+    schedule:reset()
+end)
+watch()
+log(("Ready (%s, dragons %s). Ctrl+Shift plus F6 inspect, F7 select, F8 preview, F9 start, F10 stop, F11 summon")
+    :format(config.mode, config.arrival.frequency))

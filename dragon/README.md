@@ -17,6 +17,7 @@ One enemy squad, one walking wyrm. The squad supplies movement, opponents and ca
 | F8 | Place an idle dragon five metres along world Y from the first player ox. Requires the cooked mesh and idle animation. |
 | F9 | Recheck the selection and start the configured mode. |
 | F10 | Stop tracking, remove the visual and attempt to restore the original squad. |
+| F11 | Summon a dragon now: spawn one raider squad and wrap the smallest new hostile squad in the configured mode. Spawns real raiders even in `observe`. |
 
 ### What changes in each mode
 
@@ -26,7 +27,7 @@ Edit [config.lua](mod/ManorLordsDragon/Scripts/wyrm/config.lua) with the game cl
 | --- | --- |
 | `observe` | Read positions and facing, report formation fit, predict attack contacts and death. |
 | `follow` | Add the animated mesh. Keep the squad visible and use actual clip progress for predicted hits. |
-| `wrap` | Also mask bodies, equipment and banners, raise morale and zero four attack fields. Abort if the soldiers scatter beyond the configured footprint. |
+| `wrap` | Also mask bodies, equipment and banners, raise morale and zero four attack fields. Abort if more than a quarter of the soldiers stay outside the configured footprint for three seconds. |
 
 **Keep `lethal = false` while validating the mod.** Setting it to true in `wrap` invokes a game death function on player soldiers in reach at contact. Stopping cannot undo casualties or recover a save. Native combat still runs in every mode. Never overwrite a real campaign during testing.
 
@@ -34,8 +35,9 @@ Edit [config.lua](mod/ManorLordsDragon/Scripts/wyrm/config.lua) with the game cl
 
 Run `lua5.4 tests/run.lua` from the repository root. The tests exercise the encounter rules and run the mod entry point with simulated UE4SS objects. Run `python3 tools/package.py` to make `dist/ManorLordsDragon.zip` for extraction into the loader's Mods folder.
 
+- [Roadmap: from walking wyrm to fire drake](docs/roadmap.md)
 - [Windows test plan and binding notes](docs/playtest.md)
 - [Three four-legged dragon candidates](docs/models.md)
 - [Unreal content paths and animation setup](docs/visual.md)
 
-This first build wraps an existing enemy squad. It leaves the formation to the game and checks that it fits. It does not spawn a raid or teleport soldiers into place. No game files, third-party assets or mod loader are bundled. Unofficial fan project.
+A dragon arrives as one raider squad from the game's own `spawnRaiders`, on demand with F11 or on random days once `arrival.frequency` is set. Arrival is off by default. The game still announces the squad as ordinary raiders, and its size is whatever the game spawns. The script never teleports soldiers into place. No game files, third-party assets or mod loader are bundled. Unofficial fan project.

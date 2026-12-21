@@ -94,6 +94,28 @@ function World.scan(pawn)
     return groups, ids, defenders
 end
 
+local function engine()
+    local e = FindFirstOf("RTSMultiEngineCPP")
+    assert(World.valid(e), "no RTSMultiEngineCPP, load a village")
+    return e
+end
+
+function World.calendar()
+    local weather = FindFirstOf("WeatherMaster")
+    assert(World.valid(weather), "no WeatherMaster, load a village")
+    return number(engine():getDaysTotal(), "getDaysTotal"), number(weather.Year, "WeatherMaster.Year")
+end
+
+function World.hostile(pawn)
+    local _, foes = factions(pawn)
+    return foes
+end
+
+-- A zero centre lets the game choose where the raiders enter, as Sandbox Toolbox does on 0.8.117.
+function World.summonRaid()
+    engine():spawnRaiders(1, { X = 0, Y = 0, Z = 0 })
+end
+
 function World.nearOx(pawn)
     local oxen = pawn:getPlayersOxen()
     local ox
@@ -148,11 +170,15 @@ end
 function World.casualty(pawn, u)
     local mine = factions(pawn)
     assert(defender(u, pawn, mine), "target no longer a player soldier")
+    -- Without this tag the game records a civilian death and the family grieves.
+    u.Tags[#u.Tags+1] = FName("deathInCombat")
     u:just_die()
 end
 
 -- Read-only diagnostic for comparing the installed build with the binding assumptions.
 function World.inspect(log)
+    local ok, day, year = pcall(World.calendar)
+    log(ok and ("Day %d, year %d"):format(day, year) or ("No calendar: " .. tostring(day)))
     local seen = {}
     for _, name in ipairs({ "PawnCPP", "SquadComponent", "SMUnit" }) do
         local obj = FindFirstOf(name)

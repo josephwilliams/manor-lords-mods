@@ -24,7 +24,7 @@ local function unit(owner, id, x)
     local u = object({
         assignedSquadID = { Value = id }, ownerPawn = owner, dead = false, isAnimal = false,
         realPos = { X = x, Y = 0, Z = 0 }, realRot = { Yaw = 0 }, bHidden = false,
-        morale = 53, baseAttack = 12, att = 17, rangedAtt = 1, armorPierce = 3,
+        Tags = {}, morale = 53, baseAttack = 12, att = 17, rangedAtt = 1, armorPierce = 3,
         visible = { [0] = true, [1] = true, [6] = false },
         banner = object({ bHiddenInGame = false }),
     })
@@ -64,7 +64,7 @@ end
 
 return function(mode, lethal)
     nextId = 0
-    game = { now = 0, keys = {}, queue = {}, messages = {}, world = object({ SpawnActor = spawn }) }
+    game = { now = 0, keys = {}, queue = {}, messages = {}, clips = {}, raids = {}, world = object({ SpawnActor = spawn }) }
     local g = game
     g.pawn = object({ isMainPlayer = true, commandedSquads = array({ 1 }), enemySquads = array({ {Value=2} }) })
     g.pc = object({ Pawn = g.pawn })
@@ -92,25 +92,52 @@ return function(mode, lethal)
         if path:find("SK_Wyrm") then
             return object({ class="/Script/Engine.SkeletalMesh", GetSkeleton=function() return skeleton end })
         end
-        return object({ class="/Script/Engine.AnimSequence", Skeleton=g.badRig or skeleton,
-                        name=path, GetPlayLength=function() return 2 end })
+        local clip = object({ class="/Script/Engine.AnimSequence", Skeleton=g.badRig or skeleton,
+                              name=path, GetPlayLength=function() return 2 end })
+        g.clips[#g.clips+1] = clip
+        return clip
     end
     function FindAllOf(name) assert(name == "SMUnit") return g.units end
+    g.days, g.year = 100, 3
+    g.engine = object()
+    function g.engine:getDaysTotal() return g.days end
+    function g.engine:spawnRaiders(count, centre)
+        g.raids[#g.raids+1] = { count = count, centre = centre }
+        if g.refuse then return end
+        if g.twoSquads then
+            g.pawn.enemySquads[#g.pawn.enemySquads+1] = { Value = 5 }
+            for i = 1, 3 do g.units[#g.units+1] = unit(g.enemy, 5, 2500 + i) end
+        end
+        g.pawn.enemySquads[#g.pawn.enemySquads+1] = { Value = 4 }
+        g.raiders = { unit(g.enemy, 4, 2000), unit(g.enemy, 4, 2100) }
+        for _, u in ipairs(g.raiders) do g.units[#g.units+1] = u end
+        if g.failHide then g.raiders[2].hideVAMPSLot = function() error("simulated renderer failure") end end
+    end
+    g.weather = object()
+    setmetatable(g.weather, { __index = function(_, k) if k == "Year" then return g.year end end })
+    function FindFirstOf(name)
+        if name == "RTSMultiEngineCPP" then return g.engine end
+        if name == "WeatherMaster" then return g.weather end
+    end
     function RegisterKeyBind(key, _, callback) g.keys[key] = callback end
     function RegisterLoadMapPreHook(fn) g.loadMap = fn end
     function ExecuteInGameThread(fn) fn() end
     function ExecuteInGameThreadWithDelay(_, fn) g.queue[#g.queue+1] = fn end
-    Key = { F6=6, F7=7, F8=8, F9=9, F10=10 }
+    function FName(name) return name end
+    Key = { F6=6, F7=7, F8=8, F9=9, F10=10, F11=11 }
     ModifierKey = { CONTROL=1, SHIFT=2 }
     function g.step(time)
         g.now = time
-        local tick = assert(table.remove(g.queue, 1), "no pending tick")
-        tick()
+        local due = g.queue
+        assert(#due > 0, "no pending tick")
+        g.queue = {}
+        for _, fn in ipairs(due) do fn() end
     end
     function g.start() g.keys[7]() g.keys[9]() end
     function g.logged(text) return table.concat(g.messages):find(text, 1, true) ~= nil end
     local cfg = require("wyrm.config")
     cfg.mode, cfg.lethal = mode or "observe", lethal == true
+    cfg.arrival.frequency, cfg.arrival.averageDays.frequent = "off", 200
     local env = setmetatable({print = function(msg) g.messages[#g.messages+1] = msg end}, {__index=_G})
     assert(loadfile("mod/ManorLordsDragon/Scripts/main.lua", "t", env))()
     return g

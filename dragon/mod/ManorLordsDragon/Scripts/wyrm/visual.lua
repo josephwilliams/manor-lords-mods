@@ -17,13 +17,11 @@ end
 
 function Visual.spawn(world, config, pose, preview)
     local mesh = asset(config, config.mesh, "SkeletalMesh")
-    local clips = {}
     for kind, name in pairs(config.clips) do
         if not preview or kind == "idle" then
             local clip = asset(config, name, "AnimSequence")
             assert(World.same(mesh:GetSkeleton(), clip.Skeleton), "incompatible skeleton: " .. name)
             assert(clip:GetPlayLength() > 0, "empty clip: " .. name)
-            clips[kind] = clip
         end
     end
     local actorClass = StaticFindObject("/Script/Engine.SkeletalMeshActor")
@@ -31,7 +29,7 @@ function Visual.spawn(world, config, pose, preview)
     local position, rotation = transform(pose, config)
     local actor = world:SpawnActor(actorClass, position, rotation)
     assert(World.valid(actor), "could not spawn dragon")
-    local self = setmetatable({ actor = actor, config = config, clips = clips }, Visual)
+    local self = setmetatable({ actor = actor, config = config }, Visual)
     local ok, err = pcall(function()
         actor:SetActorEnableCollision(false)
         local s = config.scale
@@ -39,20 +37,38 @@ function Visual.spawn(world, config, pose, preview)
         self.component = actor.SkeletalMeshComponent
         self.component:SetSkeletalMeshAsset(mesh)
         assert(World.same(self.component:GetSkeletalMeshAsset(), mesh), "mesh assignment failed")
-        self:show({ clip = "idle", pose = pose })
+        self:show({ clip = "idle", pose = pose }, 0)
     end)
     if not ok then self:destroy() error(err) end
     return self
 end
 
-function Visual:show(frame)
+function Visual:place(pose)
     assert(World.valid(self.actor) and World.valid(self.component), "lost dragon visual")
-    local position, rotation = transform(frame.pose, self.config)
+    local position, rotation = transform(pose, self.config)
     assert(self.actor:K2_SetActorLocationAndRotation(position, rotation, false, {}, true), "dragon move failed")
+    self.at = pose
+end
+
+-- Cover the distance to the newest sample in the time the last sample took, at any game speed.
+function Visual:glide(now)
+    local from, to = self.from, self.to
+    local f = self.span > 0 and math.min(1, (now - self.shownAt) / self.span) or 1
+    local turn = (to.yaw - from.yaw + 180) % 360 - 180
+    self:place({ x = from.x + (to.x - from.x) * f, y = from.y + (to.y - from.y) * f,
+                 z = from.z + (to.z - from.z) * f, yaw = from.yaw + turn * f })
+end
+
+function Visual:show(frame, now)
+    if not self.at then self:place(frame.pose) end
+    self.span = self.shownAt and now - self.shownAt or 0
+    self.from, self.to, self.shownAt = self.at, frame.pose, now
     local kind = frame.clip
     if kind ~= self.kind then
-        local clip = self.clips[kind]
-        assert(World.valid(clip), "lost animation " .. kind)
+        -- Look the clip up on every change. Lua references do not stop Unreal from unloading
+        -- an idle asset. The component keeps the mesh and the playing clip alive.
+        local clip = asset(self.config, self.config.clips[kind], "AnimSequence")
+        self.length = clip:GetPlayLength()
         self.component:PlayAnimation(clip, kind == "idle" or kind == "walk")
         assert(self.component:IsPlaying(), "could not play " .. kind)
         self.kind = kind
@@ -63,8 +79,8 @@ end
 
 function Visual:progress()
     if self.kind == "swipe" or self.kind == "bite" then
-        assert(World.valid(self.component) and World.valid(self.clips[self.kind]), "lost attack animation")
-        return self.component:GetPosition() / self.clips[self.kind]:GetPlayLength()
+        assert(World.valid(self.component), "lost dragon visual")
+        return self.component:GetPosition() / self.length
     end
 end
 

@@ -7,6 +7,7 @@ MOD = ROOT / "mod" / "ManorLordsDragon"
 FILES = (
     "enabled.txt",
     "Scripts/main.lua",
+    "Scripts/wyrm/arrival.lua",
     "Scripts/wyrm/config.lua",
     "Scripts/wyrm/encounter.lua",
     "Scripts/wyrm/mask.lua",

@@ -1,0 +1,18 @@
+# Roadmap
+
+The dragon is an **option in ordinary games**, not a separate game mode: off, rare, normal or frequent, plus an earliest year so a young village is not wiped out. A new mode would need menu and save changes that break with every game update. A scripted dragon campaign can come later.
+
+Each step needs a Windows playtest before the next one starts. Function names come from the [0.8.048 reflection dump](https://github.com/Psiae/ManorLordsConsoleCommandsMod/blob/main/Game/v0.8.048/gameassets/CXXHeaderDump/ManorLords.hpp) unless noted. Confirm each one on the installed build with Ctrl+Shift+F6.
+
+| Step | What the player sees | How | Main risk |
+| --- | --- | --- | --- |
+| 1. Walking wyrm arrives | A wyrm marches on the village like a raid | `RTSMultiEngineCPP.spawnRaiders(1, centre)` near the settled region (`ARegion.getSettledRegionCenter`). The script finds the new hostile squad and wraps it automatically. A day counter from `WeatherMaster` drives frequency and the earliest year. | Raider squads may be too big for the dragon's footprint. The game may announce them as ordinary raiders. |
+| 2. Gold and carcass | A treasury reward. The body stays and rots over the following days. | `ChangeTreasury` on the player pawn. The dragon material exposes a rot value. A late stage sinks the body or swaps in a skeleton mesh. The script records the carcass in its own file and recreates it after a load, because the game does not save script-spawned actors. | The hidden soldiers' corpses stay hidden for good. Check that the game tolerates this. |
+| 3. Carcass work | Up to three families work the carcass. Meat while fresh, then dung, then scales. Hides throughout. | Place a hidden real workplace under the carcass and use `assignFamily(familyID, workplace)`. Item IDs are `meat` 147, `Hides` 3 and `dung` 300 (`fertilizer` 301). The game has no animal feed. **Fallback:** piles of goods beside the carcass, or deposits into the nearest storehouse. | Unknown how a building type sets its family limit and its output |
+| 4. Warnings and fear | Event messages, missing oxen, then a huge shadow sweeping over the village. Soldiers near the dragon lose morale. Villagers lose approval. | `playEventMessage(type, title, text)`. The shadow is a mesh with `bHiddenInGame` and `bCastHiddenShadow` flown across the sky. If ignored, the dragon goes for livestock first, then buildings. It may also hit rival lords. | The message types available to reuse |
+| 5. Rewards and sound | A "Dragonslayers" title for the squad that kills it, influence, a mounted head that raises approval, roars, footsteps and screen shake | Cooked sound assets played at the dragon's position. Unit and region fields for the rewards. | The influence and approval writes need confirming |
+| 6. Lair | A lair on the map with a hoard. March out to it or wait for the dragon. | A spawned actor and a region marker | Pathing to off-road terrain |
+| 7. Dragonscale shields | A slightly better small shield, made from the carcass | Reuse the unused `Fieldstone_DEPREC` item ID (268) as a pak edit of the item data table. Reuse the small shield model with a new colour scheme. Adding a new ID beyond `EItemType_MAX` risks the code that loops over the built-in list. | Whether militia and retinue equipment logic accept it |
+| 8. Fire drake | A flying dragon with fire breath | The same proxy squad, with landing phases for melee. Fire uses the game's own building fire. | Ranged troops shooting a target in the air |
+
+The co-op mod is not supported: a dragon spawned by the script exists only on the host's screen. Disabling the mod must leave saves clean.

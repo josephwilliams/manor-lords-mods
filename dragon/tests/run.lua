@@ -1,6 +1,7 @@
 package.path = "mod/ManorLordsDragon/Scripts/?.lua;tests/?.lua;" .. package.path
 local config = require("wyrm.config")
 local Encounter = require("wyrm.encounter")
+local Arrival = require("wyrm.arrival")
 local game = require("game")
 local count = 0
 local function test(title, run)
@@ -16,12 +17,54 @@ test("shipping defaults are read-only", function()
     assert(config.mode == "observe" and config.lethal == false)
 end)
 
+test("shipping defaults spawn no dragons", function()
+    assert(config.arrival.frequency == "off")
+    local a = Arrival.new(config, function() return 0 end)
+    a:due(1, 9)
+    assert(not a:due(2, 9))
+end)
+
+test("arrival rolls once per passed day after the earliest year", function()
+    local rolls = 0
+    local c = { arrival = { frequency = "normal", earliestYear = 2, averageDays = { normal = 4 } } }
+    local a = Arrival.new(c, function() rolls = rolls + 1 return 0.5 end)
+    assert(not a:due(10, 1) and not a:due(11, 1) and rolls == 0)
+    assert(not a:due(12, 2) and rolls == 1)
+    assert(not a:due(14, 2) and rolls == 3)
+    assert(not a:due(400, 2) and not a:due(390, 2) and rolls == 3)
+    a = Arrival.new(c, function() return 0.2 end)
+    a:due(1, 2)
+    assert(a:due(2, 2))
+end)
+
 test("centroid, angular wraparound, walk and footprint", function()
     local e = Encounter.new(config)
     local f = e:step(0, {p(1,-30,0,179),p(2,30,0,-179)}, {})
     assert(f.pose.x == 0 and math.abs(f.pose.yaw) == 180 and f.clip == "idle" and f.fits)
-    f = e:step(1, {p(1,160,-300),p(2,160,300)}, {})
-    assert(f.clip == "walk" and f.pose.speed == 160 and not f.fits)
+    f = e:step(1, {p(1,160,-600),p(2,160,600)}, {})
+    assert(f.clip == "walk" and f.pose.speed > 140 and f.pose.speed < 160 and not f.fits)
+end)
+
+test("a casualty or an about-turn eases the body instead of snapping it", function()
+    local e = Encounter.new(config)
+    e:step(0, {p(1,-200), p(2,200)}, {})
+    local f = e:step(0.1, {p(2,200,0,180)}, {})
+    assert(f.pose.x > 0 and f.pose.x < 60)
+    assert(math.abs(f.pose.yaw) <= config.turnRate * 0.1 + 1e-6)
+    for i = 2, 60 do f = e:step(i / 10, {p(2,200,0,180)}, {}) end
+    assert(math.abs(f.pose.x - 200) < 1 and math.abs(f.pose.yaw) > 179 and f.clip == "idle")
+end)
+
+test("one straggler is tolerated, a lasting split is not", function()
+    local e = Encounter.new(config)
+    local squad = { p(1,0), p(2,50), p(3,-50), p(4,0,60), p(5,0,-60) }
+    e:step(0, squad, {})
+    squad[5] = p(5,0,-600)
+    for i = 1, 60 do assert(e:step(i / 10, squad, {}).fits) end
+    squad[4] = p(4,0,600)
+    local f = e:step(6.1, squad, {})
+    assert(not f.fits and not f.scattered)
+    assert(e:step(6.2 + config.strayLimit, squad, {}).scattered)
 end)
 
 test("bite picks the nearest soldier once and respects recovery", function()
@@ -90,8 +133,38 @@ test("follow moves the visual without mutating the enemy", function()
     local g = game("follow")
     g.start()
     g.a.realPos.X, g.b.realPos.X = 75, 275
-    g.step(0.5)
-    assert(g.actor.pos.X == 175 and not g.a.bHidden and g.b.att == 17)
+    g.step(0.1)
+    local last = g.actor.pos.X
+    for i = 2, 40 do
+        g.step(i / 10)
+        assert(g.actor.pos.X >= last and g.actor.pos.X - last < 60)
+        last = g.actor.pos.X
+    end
+    assert(math.abs(last - 175) < 1 and not g.a.bHidden and g.b.att == 17)
+end)
+
+test("the visual moves between combat samples", function()
+    local g = game("follow")
+    g.start()
+    g.a.realPos.X, g.b.realPos.X = 0, 200
+    g.step(0.1)
+    local before, glide = g.actor.pos.X, nil
+    for _, fn in ipairs(g.queue) do
+        g.now = 0.15
+        g.queue = {}
+        fn()
+        if g.actor.pos.X ~= before then glide = true break end
+    end
+    assert(glide)
+end)
+
+test("clips unloaded by the engine are found again when needed", function()
+    local g = game("wrap")
+    g.start()
+    for _, clip in ipairs(g.clips) do clip.destroyed = true end
+    g.a.dead, g.b.dead = true, true
+    g.step(0.1)
+    assert(not g.logged("Aborting") and g.actor.SkeletalMeshComponent.clip.name:find("A_Death"))
 end)
 
 test("mask, reapply and restore slots, banners, stats and prior hidden state", function()
@@ -109,7 +182,7 @@ test("mask, reapply and restore slots, banners, stats and prior hidden state", f
     assert(g.a.att == 17 and g.b.baseAttack == 12 and g.a.morale == 53 and g.actor.destroyed)
     assert(g.b.bHidden and g.b.banner.bHiddenInGame)
     g.step(0.2)
-    assert(#g.queue == 0)
+    assert(#g.queue == 1)  -- only the arrival watch keeps running
 end)
 
 test("partial mask failure rolls back every touched soldier", function()
@@ -141,6 +214,10 @@ test("ownership changes and dispersal both stop and restore", function()
         elseif reason == "dispersal" then g.a.realPos.Y = 900
         else g.a.destroyed = true end
         g.step(0.1)
+        if reason == "dispersal" then
+            assert(not g.logged("Aborting") and g.b.bHidden)
+            g.step(0.2 + config.strayLimit)
+        end
         assert(g.logged("Aborting") and not g.b.bHidden and g.b.att == 17 and g.actor.destroyed)
     end
 end)
@@ -156,6 +233,7 @@ test("only explicit wrap damage can kill, driven by the playing clip", function(
     assert(not g.player.dead)
     g.actor.SkeletalMeshComponent.position = 0.9
     g.step(1.6)
+    assert(g.player.Tags[1] == "deathInCombat")
     assert(g.player.dead and not g.villager.dead and not g.neutral.dead and not g.ox.dead)
 end)
 
@@ -167,6 +245,57 @@ test("known corpses remain masked during the death clip", function()
     assert(not g.a.visible[0] and g.actor.SkeletalMeshComponent.clip.name:find("A_Death"))
     g.step(0.2 + config.deathHold)
     assert(g.actor.destroyed and g.a.visible[0] and not g.player.dead)
+end)
+
+test("summoning wraps the smallest new hostile squad", function()
+    local g = game()
+    g.twoSquads = true
+    g.keys[11]()
+    assert(#g.raids == 1 and g.raids[1].count == 1 and g.raids[1].centre.X == 0)
+    assert(g.logged("The dragon is squad 4 with 2 soldiers") and g.logged("Starting observe"))
+    g.keys[11]()
+    assert(#g.raids == 1 and g.logged("already here"))
+end)
+
+test("a scheduled dragon arrives on a new day, a refused raid is given up", function()
+    local g = game()
+    local cfg = require("wyrm.config")
+    cfg.arrival.frequency, cfg.arrival.averageDays.frequent = "frequent", 1
+    g.step(1)
+    assert(#g.raids == 0)
+    g.days = 101
+    g.step(2)
+    assert(#g.raids == 1 and g.logged("A dragon comes on day 101 of year 3") and g.logged("Starting observe"))
+    g = game()
+    g.refuse = true
+    g.keys[11]()
+    g.step(30)
+    assert(not g.logged("Starting") and not g.logged("No new hostile"))
+    g.step(30 + config.arrival.waitSeconds)
+    assert(g.logged("No new hostile squad appeared"))
+end)
+
+test("menus without a village stay quiet and keep watching", function()
+    local g = game()
+    local cfg = require("wyrm.config")
+    cfg.arrival.frequency = "rare"
+    g.engine = nil
+    function FindFirstOf() end
+    g.step(1) g.step(2) g.step(3)
+    local said = 0
+    for _, m in ipairs(g.messages) do if m:find("Arrival check", 1, true) then said = said + 1 end end
+    assert(said == 1 and #g.queue == 1)
+end)
+
+test("a scheduled dragon that fails mid-start leaves the squad restored", function()
+    local g = game("wrap")
+    local cfg = require("wyrm.config")
+    cfg.arrival.frequency, cfg.arrival.averageDays.frequent = "frequent", 1
+    g.failHide = true
+    g.step(1)
+    g.days = 101
+    g.step(2)
+    assert(g.logged("Aborting") and not g.raiders[1].bHidden and g.raiders[1].att == 17 and g.actor.destroyed)
 end)
 
 print(count .. " tests passed")
