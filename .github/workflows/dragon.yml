@@ -1,11 +1,18 @@
-name: Test Lua and package mod
-on: [push, pull_request]
+name: Dragon tests and package
+on:
+  push:
+    paths: ["dragon/**", ".github/workflows/dragon.yml"]
+  pull_request:
+    paths: ["dragon/**", ".github/workflows/dragon.yml"]
 permissions:
   contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dragon
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,5 +26,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: Windows-test-package
-          path: dist/ManorLordsDragon.zip
+          path: dragon/dist/ManorLordsDragon.zip
           if-no-files-found: error

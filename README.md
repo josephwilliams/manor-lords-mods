@@ -1,0 +1,8 @@
+# Manor Lords mods
+
+Unofficial mods for [Manor Lords](https://store.steampowered.com/app/1363080/Manor_Lords/), one folder per mod. All of them load through [UE4SS](https://www.nexusmods.com/manorlords/mods/485) and target game version 0.8.117. None are tested in the game yet.
+
+| Mod | What it does | Status |
+| --- | --- | --- |
+| [dragon](dragon) | A walking wyrm attacks. Your army fights it, and the carcass rots into meat, hides and dung. | Lua prototype with tests; awaiting a Windows playtest |
+| [home-stock](home-stock) | Families with clothes, shoes or ale at home stop losing approval just because the market stall is empty. | Planned C++ mod; not started |
