@@ -6,4 +6,5 @@ Unofficial mods for [Manor Lords](https://store.steampowered.com/app/1363080/Man
 | --- | --- | --- |
 | [dragon](dragon) | A walking wyrm attacks. Your army fights it, and the carcass rots into meat, hides and dung. | Lua prototype with tests; awaiting a Windows playtest |
 | [warnings](warnings) | Adds a news-feed entry days before families run out of clothes, shoes or ale while the market has none. Click it to go to the house. | Lua with tests; awaiting a Windows playtest |
+| [greyhounds](greyhounds) | A rare pack of feral greyhounds roams the woods. Two men per hound kill it for pelts and small game; one man alone loses. | Lua with tests; awaiting a Windows playtest |
 | [home-stock](home-stock) | Families with clothes, shoes or ale at home stop losing approval just because the market stall is empty. | Planned C++ mod; not started |
