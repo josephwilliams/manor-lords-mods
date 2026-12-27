@@ -5,8 +5,9 @@ local function arr(t)
     return { ForEach = function(_, f) for i, v in ipairs(t) do if f(i, { get = function() return v end }) then break end end end }
 end
 
--- tweak(config) runs before the mod loads. Returns the fake game state g.
-return function(tweak)
+-- tweak(config) runs before the mod loads. file: the livestock record file, a fresh temp file if nil.
+-- Returns the fake game state g.
+return function(tweak, file)
     local g = { logs = {}, queue = {}, keys = {}, feed = {}, hooks = {}, units = {}, buildings = {},
                 spawned = {}, day = 1, year = 2, time = 0 }
     local nextId = 0
@@ -20,20 +21,25 @@ return function(tweak)
     end
     g.obj = obj
 
+    g.lord = "Lord Test"
     g.pawn = obj({ isMainPlayer = true })
+    g.pawn.lordsName = { ToString = function() return g.lord end }
+    g.pawn.getLog = function() return arr(g.feed) end
     g.region = obj({})
     g.pawn.getAllCommandedRegions = function() return arr({ g.region }) end
     g.pawn.addLog = function(_, tag, text, descr, opens, pos, actor)
         g.feed[#g.feed+1] = { tag = tag.name, text = text, descr = descr, opens = opens, pos = pos, actor = actor }
     end
 
-    -- kind: "soldier" (the player's), "villager", "deer", "hare" or "hound".
-    function g.unit(kind, x, y)
-        local roles = { deer = 8, hare = 20, hound = 14 }
-        local u = obj({ realPos = { X = x, Y = y or 0, Z = 10 }, dead = false, Tags = {},
+    -- kind: "soldier" or "villager" (the player's), "sheep" or "goat" (the player's), "deer", "hare" or "hound".
+    -- fields: anything to set on the unit, such as currentRegion.
+    function g.unit(kind, x, y, fields)
+        local roles = { deer = 8, hare = 20, hound = 14, sheep = 10, goat = 13 }
+        local mine = kind == "soldier" or kind == "villager" or kind == "sheep" or kind == "goat"
+        local u = obj({ realPos = { X = x, Y = y or 0, Z = 10 }, dead = false, Tags = {}, bHidden = false,
                         isAnimal = roles[kind] ~= nil, currentUnitRole = roles[kind] or 0,
-                        ownerPawn = (kind == "soldier" or kind == "villager") and g.pawn or nil,
-                        coat = { X = 0.5, Y = 0.5, Z = 0 } })
+                        ownerPawn = mine and g.pawn or nil, coat = { X = 0.5, Y = 0.5, Z = 0 } })
+        for k, v in pairs(fields or {}) do u[k] = v end
         u.isSoldier = function(self) return kind == "soldier" end
         u.just_die = function(self) self.dead = true end
         u.K2_GetActorLocation = function(self) return self.realPos end
@@ -49,6 +55,7 @@ return function(tweak)
         local b = obj({ Data = { bType = bType, constructed = constructed ~= false }, ownerPawn = g.pawn, got = {} })
         b.K2_GetActorLocation = function() return { X = x, Y = 0, Z = 0 } end
         b.addToInventory = function(self, good) self.got[good.Type] = (self.got[good.Type] or 0) + good.amt end
+        b.getStockOfGood = function(self, item) return (self.got[item] or 0) end
         g.buildings[#g.buildings+1] = b
         return b
     end
@@ -88,6 +95,8 @@ return function(tweak)
 
     for k in pairs(package.loaded) do if k:match("^hounds%.") then package.loaded[k] = nil end end
     g.config = require("hounds.config")
+    g.file = file or os.tmpname()
+    g.config.livestock.file = g.file
     if tweak then tweak(g.config) end
     dofile(MAIN)
 

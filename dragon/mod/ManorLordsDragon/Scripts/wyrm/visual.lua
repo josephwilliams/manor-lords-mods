@@ -15,16 +15,23 @@ local function transform(p, config)
            { Pitch = 0, Roll = 0, Yaw = p.yaw }
 end
 
--- only names the single clip a preview or a carcass needs. Without it every clip is checked.
-function Visual.spawn(world, config, pose, only)
-    local mesh = asset(config, config.mesh, "SkeletalMesh")
+-- Loads the mesh and checks the clips fit it. only names the single clip a preview or a carcass needs.
+-- Without it every clip is checked. Returns the mesh and how many clips were checked.
+function Visual.check(config, only)
+    local mesh, n = asset(config, config.mesh, "SkeletalMesh"), 0
     for kind, name in pairs(config.clips) do
         if not only or kind == only then
             local clip = asset(config, name, "AnimSequence")
             assert(World.same(mesh:GetSkeleton(), clip.Skeleton), "incompatible skeleton: " .. name)
             assert(clip:GetPlayLength() > 0, "empty clip: " .. name)
+            n = n + 1
         end
     end
+    return mesh, n
+end
+
+function Visual.spawn(world, config, pose, only)
+    local mesh = Visual.check(config, only)
     local actorClass = StaticFindObject("/Script/Engine.SkeletalMeshActor")
     assert(World.valid(actorClass), "SkeletalMeshActor unavailable")
     local position, rotation = transform(pose, config)

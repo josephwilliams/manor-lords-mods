@@ -50,6 +50,11 @@ return function(tweak)
     g.pawn.addLog = function(_, tag, text, descr, opens, pos, actor)
         g.feed[#g.feed+1] = { tag = tag.name, text = text, descr = descr, opens = opens, pos = pos, actor = actor }
     end
+    g.pawn.getLog = function()
+        local out = {}
+        for _, e in ipairs(g.feed) do out[#out+1] = { Tag = { ToString = function() return e.tag end } } end
+        return arr(out)
+    end
     g.engine = obj({ getDaysTotal = function() return g.day end })
 
     Key = setmetatable({}, { __index = function(_, k) return k end })
@@ -79,7 +84,7 @@ return function(tweak)
     function g.loadMap() for _, h in ipairs(g.hooks) do h() end end
     function g.said(pattern)
         local n = 0
-        for _, l in ipairs(g.logs) do if l:find(pattern) then n = n + 1 end end
+        for _, l in ipairs(g.logs) do if l:find(pattern, 1, true) then n = n + 1 end end
         return n
     end
     return g

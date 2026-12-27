@@ -8,11 +8,11 @@ One enemy squad, one walking wyrm. The squad supplies movement, opponents and ca
 
 1. Use a disposable single-player save with a visible enemy squad. The first test targets [Manor Lords 0.8.117 on Steam](https://store.steampowered.com/app/1363080/Manor_Lords/) and [UE4SS 4.0.0 for Manor Lords](https://www.nexusmods.com/manorlords/mods/485).
 2. Close the game. Copy [`mod/ManorLordsDragon`](mod/ManorLordsDragon) into `ManorLords\Binaries\Win64\ue4ss\Mods\`. Check for `Mods\ManorLordsDragon\Scripts\main.lua` and `Mods\ManorLordsDragon\enabled.txt`. If the loader has an explicit disabled entry for this mod in `mods.txt`, enable it.
-3. Load the save and look for `[ManorLordsDragon]` in `ue4ss\UE4SS.log`. Hold **Ctrl + Shift** for all keys below. Start with **F6 → F7 → F9**. Press **F10** to stop.
+3. Load the save and look for `[ManorLordsDragon]` in `ue4ss\UE4SS.log`. Hold **Ctrl + Shift** for all keys below. Start with **F1 → F7 → F9**. Press **F10** to stop. F6 is left free because Sandbox Toolbox opens its panel on it.
 
 | Key with Ctrl + Shift | Action |
 | --- | --- |
-| F6 | Log the relevant fields and functions on the installed game build. |
+| F1 | Self-check: try every game call the mod uses and log PASS or FAIL for each, then the relevant fields and functions on the installed build. Changes nothing. Every mod in this collection answers F1. |
 | F7 | Select the next confirmed hostile squad and log its ID, headcount and approximate coordinates. |
 | F8 | Place an idle dragon five metres along world Y from the first player ox. Requires the cooked mesh and idle animation. |
 | F9 | Recheck the selection and start the configured mode. |

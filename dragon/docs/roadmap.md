@@ -2,7 +2,7 @@
 
 The dragon is an **option in ordinary games**, not a separate game mode: off, rare, normal or frequent, plus an earliest year so a young village is not wiped out. A new mode would need menu and save changes that break with every game update. A scripted dragon campaign can come later.
 
-Each step needs a Windows playtest before the next one starts. Function names come from the [0.8.048 reflection dump](https://github.com/Psiae/ManorLordsConsoleCommandsMod/blob/main/Game/v0.8.048/gameassets/CXXHeaderDump/ManorLords.hpp) unless noted. Confirm each one on the installed build with Ctrl+Shift+F6.
+Each step needs a Windows playtest before the next one starts. Function names come from the [0.8.048 reflection dump](https://github.com/Psiae/ManorLordsConsoleCommandsMod/blob/main/Game/v0.8.048/gameassets/CXXHeaderDump/ManorLords.hpp) unless noted. Confirm each one on the installed build with the Ctrl+Shift+F1 self-check.
 
 | Step | What the player sees | How | Main risk |
 | --- | --- | --- | --- |

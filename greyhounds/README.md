@@ -1,6 +1,6 @@
 # Feral Greyhounds
 
-Every so often, a pack of feral greyhounds turns up in the woods: about 1 to 5 times in a whole playthrough, never before year 2. The news feed at the top of the screen tells you, and clicking the entry takes you to the pack:
+Every so often, a pack of feral greyhounds turns up in the woods: about 1 to 5 times in a whole playthrough, never before year 2. Livestock draws them: keep sheep, goats or pigs for about two years in a row and a pack is certain to come. It appears in a hunting ground inside your region, but well away from your animals. The news feed at the top of the screen tells you, and clicking the entry takes you to the pack:
 
 > **Feral hounds sighted!** A pack of 4 feral greyhounds roams the woods. Send at least 2 men per hound: a man alone will lose.
 
@@ -25,7 +25,7 @@ To turn it off, delete `enabled.txt` from the mod folder, or set it to `0` in `M
 
 | Key with Ctrl + Shift | Action |
 | --- | --- |
-| F1 | Log the day and year, how many wild herds mark the woods, and every greyhound with its owner and coat colour |
+| F1 | Self-check: try every game call the mod uses and log PASS or FAIL for each (see below). Every mod in this collection answers F1 |
 | F2 | Summon a pack now |
 | F5 | Try the next candidate coat colour on the living pack, and log it |
 
@@ -37,7 +37,10 @@ Edit [`config.lua`](mod/ManorLordsGreyhounds/Scripts/hounds/config.lua) with the
 | --- | --- | --- |
 | `arrival.frequency` | `normal` | `off`, `rare`, `normal` or `frequent` |
 | `arrival.averageDays` | 1500 / 800 / 400 | Mean in-game days between packs for each frequency |
-| `arrival.earliestYear` | 2 | No packs before this year |
+| `arrival.earliestYear` | 2 | No packs before this year, random or drawn by livestock |
+| `livestock.roles` | sheep, lambs, goats, pigs | Animals that draw packs |
+| `livestock.guaranteeDays` | 720 | Keep livestock this many game days in a row and a pack comes. Each pack starts the count again |
+| `livestock.minDistance` | 150 m | How far from your animals a drawn pack appears |
 | `size` | 3 to 5 | Hounds in a pack |
 | `coat` | none | The feral coat colour, `{ X, Y, Z }`. None keeps the normal greyhound coat |
 | `fight` | 300 cm, 2 men, 3 s, 8 s | Reach, men needed per hound, seconds to kill a hound, seconds before a lone man dies |
@@ -46,18 +49,19 @@ Edit [`config.lua`](mod/ManorLordsGreyhounds/Scripts/hounds/config.lua) with the
 
 ## How it works
 
-- **Where packs appear.** The game doesn't say which hunting ground is which, but wild deer and hares live only in hunting grounds, so the pack appears beside a random wild herd.
+- **Where packs appear.** The game doesn't say which hunting ground is which, but wild deer and hares live only in hunting grounds, so a pack appears beside a wild herd. A random pack can be anywhere. A pack drawn by livestock picks a herd inside your regions and at least 150 m from all your animals, and falls back to any far herd if none qualifies.
+- **The livestock count.** The game doesn't save script state, so the mod keeps each village's count in `livestock.txt` beside its Scripts folder, by lord name. Without livestock the count starts over.
 - **The hounds.** `spawnAnimal` with the game's Hound role, the same call that places other animals.
 - **The fight.** Greyhounds in the game have only idle, walk, trot and gallop animations: no attack and no death. The mod therefore decides fights itself, from positions, twice a second of game time. A paused game pauses the fight.
 - **The darker coat.** Units take their colours from a palette texture, chosen with `setVAMPColorSchemeUVsForSlot`. That's how the game varies clothing colours, so a darker coat needs no new art if the greyhound's material uses it.
 
 ## First test on the PC
 
-1. Press **F1** in a village. It should count some wild herds and list any hunting hounds with their coat values.
-2. Press **F2**. Greyhounds should appear in the woods and an entry should appear in the news feed. Check that the sentence shows as written and that clicking it goes to the pack.
-3. Press **F5** a few times and watch the pack. If a coat looks darker, copy the logged value into `coat`. If nothing changes colour, the greyhound doesn't use the palette, and the darker coat needs another way.
+1. In a village with a storehouse and a granary, press **Ctrl+Shift+F1** and send me `UE4SS.log`. Each line is PASS or FAIL. The self-check makes three changes, all logged: it adds 1 pelt to your storehouse, adds one news entry, and spawns one test greyhound that it kills a minute later.
+2. Within that minute, click the news entry. Check the sentence reads as written, and look at the test greyhound: it wears the first candidate coat.
+3. Press **F2**, then **F5** a few times while watching the pack. If a coat looks darker, copy the logged value into `coat`.
 4. Walk one soldier into the pack: he should die after about 8 seconds. Walk two men onto one hound: it should die in about 3 seconds, and the pelt and small game should show up in storage.
-5. Watch what a hound does when it dies (it has no death animation), and whether soldiers swing at all.
+5. Watch whether soldiers swing at all.
 
 ## Not done yet
 

@@ -20,8 +20,8 @@ To turn it off, delete `enabled.txt` from the mod folder, or set it to `0` in `M
 
 | Key with Ctrl + Shift | Action |
 | --- | --- |
+| F1 | Self-check: try every game call the mod uses and log PASS or FAIL for each, with each region's families, countdowns and market supply. Every mod in this collection answers F1 |
 | F3 | Add every shortage coming now to the news feed, including ones already shown |
-| F4 | Log what the game reports: each region's families, their countdowns, market supply and the tags of the entries now in the news feed |
 
 ## Settings
 
@@ -36,10 +36,10 @@ Edit [`config.lua`](mod/ManorLordsWarnings/Scripts/warn/config.lua) with the gam
 
 ## First test on the PC
 
-1. Press **F4** in a village. Each region should list its families, and the first family's countdowns should include subcategories 19 (clothes), 20 (shoes) and 21 (ale). Fix `config.lua` if the numbers differ.
+1. Press **F1** in a village and send me `UE4SS.log`. Each line is PASS or FAIL. The only change it makes is one news entry. If the countdowns line fails, it lists the subcategories the game does report, so `config.lua` can be fixed.
 2. Check the logged market percentages against the game's market supply meter.
-3. Press **F3** during a shortage. Check that the entry shows the sentence as written. The game's own entries use text keys, so a plain sentence might show differently. Click it and check the camera goes to a house.
-4. If the icon looks wrong, pick another tag from the F4 log and put it in `feed.tag`.
+3. Check the self-check's news entry shows its sentence as written. The game's own entries use text keys, so a plain sentence might show differently. Click it and check the camera goes to a house.
+4. If the icon looks wrong, pick another tag from the self-check's news feed line and put it in `feed.tag`.
 
 ## Tests
 

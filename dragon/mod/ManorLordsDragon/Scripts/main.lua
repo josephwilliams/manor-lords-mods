@@ -5,6 +5,7 @@ local Visual = require("wyrm.visual")
 local Mask = require("wyrm.mask")
 local Arrival = require("wyrm.arrival")
 local Carcass = require("wyrm.carcass")
+local Selfcheck = require("wyrm.selfcheck")
 
 local selected, active, pending
 local schedule = Arrival.new(config)
@@ -46,7 +47,7 @@ local function selectNext()
     local groups, ids, defenders = World.scan(pawn)
     if #ids == 0 then
         selected = nil
-        log("No confirmed enemy soldiers. Inspect the build with Ctrl+Shift+F6")
+        log("No confirmed enemy soldiers. Run the Ctrl+Shift+F1 self-check")
         return
     end
     local index = 1
@@ -293,7 +294,9 @@ local function bind(key, action)
     end)
 end
 
-bind(Key.F6, function() World.inspect(log) end)
+-- Shared with the other mods in this collection: each one runs its own self-check.
+-- F6 stays free: Sandbox Toolbox opens its panel on F6, whatever modifiers are held.
+bind(Key.F1, function() Selfcheck.run(log, Selfcheck.probes(log, config, records)) end)
 bind(Key.F7, selectNext)
 bind(Key.F8, preview)
 bind(Key.F9, start)
@@ -307,5 +310,5 @@ RegisterLoadMapPreHook(function()
     schedule:reset()
 end)
 watch()
-log(("Ready (%s, dragons %s). Ctrl+Shift plus F6 inspect, F7 select, F8 preview, F9 start, F10 stop, F11 summon")
+log(("Ready (%s, dragons %s). Ctrl+Shift plus F1 self-check, F7 select, F8 preview, F9 start, F10 stop, F11 summon")
     :format(config.mode, config.arrival.frequency))

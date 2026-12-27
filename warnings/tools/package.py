@@ -9,6 +9,7 @@ FILES = (
     "Scripts/main.lua",
     "Scripts/warn/config.lua",
     "Scripts/warn/forecast.lua",
+    "Scripts/warn/selfcheck.lua",
     "Scripts/warn/world.lua",
 )
 

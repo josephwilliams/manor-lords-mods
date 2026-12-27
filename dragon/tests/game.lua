@@ -151,7 +151,7 @@ return function(mode, lethal, records)
     function ExecuteInGameThread(fn) fn() end
     function ExecuteInGameThreadWithDelay(_, fn) g.queue[#g.queue+1] = fn end
     function FName(name) return name end
-    Key = { F6=6, F7=7, F8=8, F9=9, F10=10, F11=11 }
+    Key = { F1=1, F7=7, F8=8, F9=9, F10=10, F11=11 }
     ModifierKey = { CONTROL=1, SHIFT=2 }
     function g.step(time)
         g.now = time

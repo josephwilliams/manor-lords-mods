@@ -10,6 +10,7 @@ FILES = (
     "Scripts/hounds/arrival.lua",
     "Scripts/hounds/config.lua",
     "Scripts/hounds/pack.lua",
+    "Scripts/hounds/selfcheck.lua",
     "Scripts/hounds/world.lua",
 )
 

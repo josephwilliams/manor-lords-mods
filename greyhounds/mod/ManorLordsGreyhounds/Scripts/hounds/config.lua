@@ -2,8 +2,16 @@ return {
     -- A pack turns up at random in the woods: about 1 to 5 times in a playthrough. Ctrl+Shift+F2 summons one now.
     arrival = {
         frequency = "normal",   -- off, rare, normal or frequent
-        earliestYear = 2,       -- compared with the game's year, which Ctrl+Shift+F1 logs
+        earliestYear = 2,       -- no packs before this year, which the Ctrl+Shift+F1 self-check logs
         averageDays = { rare = 1500, normal = 800, frequent = 400 },   -- mean game days between packs
+    },
+    -- Livestock draws packs. Keep any of these animals for guaranteeDays in a row and a pack is certain to come,
+    -- in a hunting ground inside your region but at least minDistance from every one of them. EUnitRole numbers.
+    livestock = {
+        roles = { [10] = "sheep", [11] = "lambs", [13] = "goats", [19] = "pigs" },
+        guaranteeDays = 720,    -- game days. The self-check logs day and year, to tune this to about two years
+        minDistance = 15000,    -- cm
+        file = nil,             -- where each village's count is kept. Default: livestock.txt beside the Scripts folder
     },
     size = { 3, 5 },            -- hounds in a pack, smallest and largest
     spread = 300,               -- cm from the deer or hare herd the pack appears beside

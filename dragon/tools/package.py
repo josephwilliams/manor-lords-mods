@@ -12,6 +12,7 @@ FILES = (
     "Scripts/wyrm/config.lua",
     "Scripts/wyrm/encounter.lua",
     "Scripts/wyrm/mask.lua",
+    "Scripts/wyrm/selfcheck.lua",
     "Scripts/wyrm/visual.lua",
     "Scripts/wyrm/world.lua",
 )

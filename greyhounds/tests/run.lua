@@ -223,7 +223,7 @@ test("no woods or a failed spawn is reported, and a broken call is logged once",
     g.press("F2")
     g.step(0); g.step(0)
     g.press("F2")
-    assert(g.said("FindAllOf failed") == 2, "the key press and one watch report")
+    assert(g.said("FindAllOf failed") == 3, "two key presses and one report from the daily check")
 end)
 
 test("loading a map forgets the pack", function()
@@ -234,12 +234,143 @@ test("loading a map forgets the pack", function()
     assert(#g.spawned == 4)
 end)
 
-test("F1 reports the woods, the greyhounds and the pack", function()
-    local g = village(2)
-    g.press("F2")
+-- The self-check's queued work (killing the test greyhound, then looking at it) runs on later steps.
+local function settle(g) for _ = 1, 3 do g.step(0) end end
+
+test("the self-check passes in a ready village and leaves only what it says", function()
+    local g = village(3)
+    g.unit("sheep", 0, 0)
+    local before = #g.units
     g.press("F1")
-    assert(g.said("Day 1, year 2") == 1 and g.said("spots in the woods): 1") == 1)
-    assert(g.said("Greyhound at") == 2 and g.said("Greyhounds in the world: 2. Feral pack alive: 2") == 1)
+    assert(g.said("Self-check done: 13 passed, 0 failed") == 1, "every probe passes")
+    assert(g.said("PASS village: lord Lord Test") == 1 and g.said("PASS calendar: day 1, year 2") == 1)
+    assert(g.said("PASS livestock: 1 sheep") == 1)
+    assert(g.store.got[9] == 1 and g.granary.got[330] == nil, "one pelt, nothing else")
+    local e = g.feed[1]
+    assert(#g.feed == 1 and e.text == "Greyhounds self-check" and e.descr:find("plain text works", 1, true))
+    local h = g.spawned[1]
+    assert(#g.spawned == 1 and #g.units == before + 1 and e.actor == h, "one test greyhound, and the entry goes to it")
+    assert(h.coatSlot == 0 and h.coat.X == g.config.coats[1][1], "first candidate coat while no coat is set")
+    assert(not h.dead, "kept alive to look at")
+    settle(g)
+    assert(h.dead and g.said("NOTE the killed test greyhound 3 s later: still there true, dead true, hidden false") == 1)
+end)
+
+test("a failing call is a FAIL line and the rest still run", function()
+    local g = game()
+    g.unit("hare", 0, 0)
+    g.press("F1")
+    assert(g.said("FAIL storage for the loot: no finished storehouse for pelts") == 1)
+    assert(g.said("FAIL deposit: needs the storage above") == 1)
+    assert(g.said("PASS spawn a greyhound") == 1 and g.said("PASS news feed") == 1)
+    assert(g.said("Self-check done: 11 passed, 2 failed") == 1)
+end)
+
+test("a deposit that doesn't land fails the check", function()
+    local g = village(3)
+    g.store.addToInventory = function() end
+    g.press("F1")
+    assert(g.said("FAIL deposit: stock went from 0 to 0") == 1)
+end)
+
+test("a coat that doesn't stick fails the check", function()
+    local g = village(3)
+    g.engine.spawnAnimal = function(_, _, at)
+        local u = g.unit("hound", at.X, at.Y)
+        u.setVAMPColorSchemeUVsForSlot = function() end
+        return u
+    end
+    g.press("F1")
+    assert(g.said("FAIL coat colour: set 0.125, 0.125, 0.000 but read 0.500, 0.500, 0.000") == 1)
+end)
+
+test("a news entry that doesn't appear fails the check", function()
+    local g = village(3)
+    g.pawn.addLog = function() end
+    g.press("F1")
+    assert(g.said("FAIL news feed: feed went from 0 to 0 entries") == 1)
+end)
+
+local lsConfig = { arrival = { earliestYear = 2 }, livestock = { guaranteeDays = 5, minDistance = 1000 } }
+
+test("livestock kept for long enough guarantees a pack", function()
+    local since, due = Arrival.drawn(lsConfig, nil, 10, 2, true)
+    assert(since == 10 and not due, "the run starts today")
+    since, due = Arrival.drawn(lsConfig, 10, 14, 2, true)
+    assert(since == 10 and not due)
+    since, due = Arrival.drawn(lsConfig, 10, 15, 2, true)
+    assert(since == 10 and due)
+    since, due = Arrival.drawn(lsConfig, 10, 15, 1, true)
+    assert(not due, "not before the earliest year")
+    since, due = Arrival.drawn(lsConfig, 10, 15, 2, false)
+    assert(since == 15 and not due, "no livestock starts the run over")
+    since, due = Arrival.drawn(lsConfig, 40, 15, 2, true)
+    assert(since == 15 and not due, "an older save starts over")
+end)
+
+test("a pack drawn by livestock appears in your region, away from the animals", function()
+    local spots = { { x = 0, y = 0, mine = true }, { x = 5000, y = 0, mine = false }, { x = 3000, y = 0, mine = true } }
+    local sheep = { { x = 100, y = 0 } }
+    local first = function() return 1 end
+    local s, why = Pack.spot(lsConfig, spots, sheep, true, first)
+    assert(s == spots[3] and why == "in your region, away from your livestock")
+    sheep[2] = { x = 3200, y = 0 }
+    s, why = Pack.spot(lsConfig, spots, sheep, true, first)
+    assert(s == spots[2] and why:find("outside your regions", 1, true))
+    sheep[3] = { x = 5100, y = 0 }
+    s, why = Pack.spot(lsConfig, spots, sheep, true, first)
+    assert(s == spots[1] and why:find("every herd is close", 1, true))
+    s, why = Pack.spot(lsConfig, spots, sheep, false, first)
+    assert(s == spots[1] and why == "anywhere in the woods", "a random pack ignores livestock")
+end)
+
+-- A village with sheep at 0, a herd close to them and one far away inside the region. Packs come only from livestock.
+local function farm(file)
+    local g = game(function(c)
+        c.size = { 2, 2 }
+        c.arrival.frequency = "off"
+        c.livestock.guaranteeDays = 5
+    end, file)
+    g.unit("sheep", 0, 0)
+    g.unit("deer", 1000, 0, { currentRegion = g.region })
+    g.far = g.unit("deer", 40000, 0, { currentRegion = g.region })
+    return g
+end
+
+local function days(g, from, to)
+    for d = from, to do g.day = d; g.step(0) end
+end
+
+test("keeping sheep brings a pack on the guaranteed day, far from them", function()
+    local g = farm()
+    days(g, 10, 14)
+    assert(#g.spawned == 0)
+    days(g, 15, 15)
+    assert(#g.spawned == 2, "five days of sheep")
+    assert(math.abs(g.spawned[1].realPos.X - 40000) < 400, "beside the far herd")
+    assert(g.feed[1].descr:find("Drawn by your livestock", 1, true))
+    assert(g.said("Pack placed in your region, away from your livestock") == 1)
+end)
+
+test("the livestock count survives a reload and restarts after a pack", function()
+    local g = farm()
+    days(g, 10, 13)
+    local again = farm(g.file)
+    days(again, 14, 14)
+    assert(#again.spawned == 0)
+    days(again, 15, 15)
+    assert(#again.spawned == 2, "counted from day 10 across the reload")
+    for _, h in ipairs(again.spawned) do h.dead = true end
+    days(again, 16, 19)
+    assert(#again.spawned == 2, "the run restarted on the pack's day")
+end)
+
+test("without livestock of your own no pack is drawn", function()
+    local g = farm()
+    g.units[1].dead = true
+    g.unit("sheep", 0, 0, { ownerPawn = g.obj({}) })
+    days(g, 10, 30)
+    assert(#g.spawned == 0)
 end)
 
 io.write(count .. " tests passed\n")

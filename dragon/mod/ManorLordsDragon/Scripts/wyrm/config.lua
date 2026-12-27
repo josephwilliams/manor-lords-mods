@@ -5,7 +5,7 @@ return {
     -- A dragon arrives as one raider squad and is wrapped automatically. Ctrl+Shift+F11 summons one now.
     arrival = {
         frequency = "off",      -- off, rare, normal or frequent
-        earliestYear = 2,       -- compared with the game's year, which Ctrl+Shift+F6 logs
+        earliestYear = 2,       -- compared with the game's year, which the Ctrl+Shift+F1 self-check logs
         averageDays = { rare = 1000, normal = 500, frequent = 200 },
         waitSeconds = 60,       -- game seconds to wait for the raid to appear
     },
@@ -35,7 +35,7 @@ return {
         rotParameter = "Rot",   -- scalar parameter in the dragon's materials
         file = nil,             -- record file. Default: carcasses.txt beside the Scripts folder
         -- Families assigned to the player's own finished workplaces near the carcass butcher it once a day.
-        -- Goods go into those workplaces' storage. Item numbers are from 0.8.048: check them with Ctrl+Shift+F6.
+        -- Goods go into those workplaces' storage. Item numbers are from 0.8.048: check them with the Ctrl+Shift+F1 self-check.
         work = {
             workplaces = { [14] = "hunting camp" },   -- EBuildingType numbers
             reach = 4000,           -- cm from the carcass to the workplace

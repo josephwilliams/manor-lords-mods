@@ -2,13 +2,17 @@ local config = require("hounds.config")
 local Arrival = require("hounds.arrival")
 local Pack = require("hounds.pack")
 local World = require("hounds.world")
+local Selfcheck = require("hounds.selfcheck")
 
 local function log(message)
     print("[ManorLordsGreyhounds] " .. message .. "\n")
 end
 
 local arrival = Arrival.new(config)
-local pack, problem, coat = nil, nil, 0
+local pack, problem, coat, lastDay = nil, nil, 0, nil
+local here = debug.getinfo(1, "S").source:gsub("^@", ""):gsub("\\", "/")
+local store = config.livestock.file or ((here:match("^(.*)/[^/]*/[^/]*$") or ".") .. "/livestock.txt")
+local records = Arrival.load(store)
 
 local function announce(pawn, title, body, actor)
     log(title .. " " .. body)
@@ -16,14 +20,16 @@ local function announce(pawn, title, body, actor)
     if not ok then log("News entry failed: " .. tostring(err)) end
 end
 
-local function summon(pawn)
+-- animals: the livestock that drew the pack, or nil for a random one.
+local function summon(pawn, animals)
     local spots = World.woods(pawn)
     assert(#spots > 0, "no wild deer or hares on this map to mark the woods")
-    local spot = spots[math.random(#spots)]
+    local spot, where = Pack.spot(config, spots, animals or {}, animals ~= nil)
+    log("Pack placed " .. where)
     local hounds = World.spawnPack(pawn, spot, Pack.size(config), config)
     pack = { hounds = hounds, fight = Pack.new(), killed = 0, goods = {} }
-    announce(pawn, "Feral hounds sighted!", ("A pack of %d feral greyhounds roams the woods. Send at least %d men per hound: a man alone will lose.")
-        :format(#hounds, config.fight.menPerHound), hounds[1])
+    announce(pawn, "Feral hounds sighted!", ("%s pack of %d feral greyhounds roams the woods. Send at least %d men per hound: a man alone will lose.")
+        :format(animals and "Drawn by your livestock, a" or "A", #hounds, config.fight.menPerHound), hounds[1])
 end
 
 -- Goods for one hound go to the player's nearest storehouse or granary.
@@ -77,11 +83,29 @@ local function fight(pawn)
     if #deadHounds == #living then finish(pawn) end
 end
 
+-- Once a game day: a random pack, or one drawn by livestock kept for long enough.
+local function arrive(pawn)
+    local day, year = World.calendar()
+    if day == lastDay then return end
+    lastDay = day
+    local lord = World.lord(pawn)
+    local animals = World.livestock(pawn, config.livestock.roles)
+    local since, drawn = Arrival.drawn(config, records[lord], day, year, #animals > 0)
+    local random = arrival:due(day, year)
+    if drawn or random then
+        summon(pawn, drawn and animals or nil)
+        since = day
+    end
+    if records[lord] ~= since then
+        records[lord] = since
+        Arrival.save(store, records)
+    end
+end
+
 local function tick()
     local pawn = World.player()
     if pack then return fight(pawn) end
-    local day, year = World.calendar()
-    if arrival:due(day, year) then summon(pawn) end
+    arrive(pawn)
 end
 
 local function watch()
@@ -101,7 +125,8 @@ local function bind(key, action)
     end)
 end
 
-bind(Key.F1, function() World.inspect(log, pack and #pack.hounds or 0) end)
+-- Shared with the other mods in this collection: each one runs its own self-check.
+bind(Key.F1, function() Selfcheck.run(log, Selfcheck.probes(log, config, 60000)) end)
 bind(Key.F2, function()
     if pack then return log("A pack is already out") end
     summon(World.player())
@@ -118,9 +143,9 @@ bind(Key.F5, function()
 end)
 
 RegisterLoadMapPreHook(function()
-    pack, problem, coat = nil, nil, 0
+    pack, problem, coat, lastDay = nil, nil, 0, nil
     arrival:reset()
 end)
 
 ExecuteInGameThreadWithDelay(config.sampleMs, watch)
-log("Loaded. Ctrl+Shift+F1 logs what the game reports, F2 summons a pack, F5 tries the next coat colour.")
+log("Loaded. Ctrl+Shift+F1 self-check, F2 summons a pack, F5 tries the next coat colour.")

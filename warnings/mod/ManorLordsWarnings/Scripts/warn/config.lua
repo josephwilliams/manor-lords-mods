@@ -6,7 +6,7 @@ return {
 
     -- Each warning is an entry in the game's news feed at the top of the screen. Clicking it moves
     -- the camera to the house that runs out first. tag picks the entry's icon and sound: the co-op mod
-    -- uses storage, injury, death and enemy on 0.8.117, and Ctrl+Shift+F4 logs the tags of the
+    -- uses storage, injury, death and enemy on 0.8.117, and the Ctrl+Shift+F1 self-check logs the tags of the
     -- entries currently shown. Empty tag: warnings go to UE4SS.log only.
     feed = { tag = "storage" },
 

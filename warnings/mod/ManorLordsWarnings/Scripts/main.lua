@@ -1,6 +1,7 @@
 local config = require("warn.config")
 local Forecast = require("warn.forecast")
 local World = require("warn.world")
+local Selfcheck = require("warn.selfcheck")
 
 local function log(message)
     print("[ManorLordsWarnings] " .. message .. "\n")
@@ -52,11 +53,12 @@ local function bind(key, action)
 end
 
 bind(Key.F3, function() check(true) end)
-bind(Key.F4, function() World.inspect(log, config) end)
+-- Shared with the other mods in this collection: each one runs its own self-check.
+bind(Key.F1, function() Selfcheck.run(log, Selfcheck.probes(config)) end)
 
 RegisterLoadMapPreHook(function()
     state, lastDay, problem = {}, nil, nil
 end)
 
 ExecuteInGameThreadWithDelay(config.checkMs, watch)
-log("Loaded. Ctrl+Shift+F3 shows coming shortages, Ctrl+Shift+F4 logs what the game reports.")
+log("Loaded. Ctrl+Shift+F1 self-check, Ctrl+Shift+F3 shows coming shortages.")

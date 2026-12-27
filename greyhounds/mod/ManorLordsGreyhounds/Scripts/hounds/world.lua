@@ -40,18 +40,49 @@ local function point(u)
     return { id = u:GetAddress(), x = p.X, y = p.Y, z = p.Z }
 end
 
+function World.regions(pawn)
+    local out = {}
+    pawn:getAllCommandedRegions():ForEach(function(_, r) out[#out+1] = r:get() end)
+    return out
+end
+
+local function inside(region, regions)
+    for _, r in ipairs(regions) do if same(region, r) then return true end end
+    return false
+end
+
 -- Wild deer and hares live only in hunting grounds, so their herds mark spots in the woods.
 function World.woods(pawn)
-    local spots = {}
+    local regions, spots = World.regions(pawn), {}
     for _, u in ipairs(units()) do
         if valid(u) and u.isAnimal == true and u.dead == false and not same(u.ownerPawn, pawn)
             and (u.currentUnitRole == DEER or u.currentUnitRole == HARE) then
             local p = point(u)
-            p.region = u.currentRegion
+            p.region, p.mine = u.currentRegion, inside(u.currentRegion, regions)
             spots[#spots+1] = p
         end
     end
     return spots
+end
+
+-- The player's living livestock of the given roles: owned by the player or standing in one of their regions.
+-- Returns their positions and a count per role.
+function World.livestock(pawn, roles)
+    local regions, out, counts = World.regions(pawn), {}, {}
+    for _, u in ipairs(units()) do
+        if valid(u) and u.isAnimal == true and u.dead == false and roles[u.currentUnitRole]
+            and (same(u.ownerPawn, pawn) or inside(u.currentRegion, regions)) then
+            out[#out+1] = point(u)
+            counts[u.currentUnitRole] = (counts[u.currentUnitRole] or 0) + 1
+        end
+    end
+    return out, counts
+end
+
+function World.lord(pawn)
+    local name = pawn.lordsName:ToString()
+    assert(type(name) == "string" and name ~= "", "missing PawnCPP.lordsName")
+    return name
 end
 
 function World.alive(u)
@@ -66,18 +97,20 @@ function World.recolour(u, coat)
     u:setVAMPColorSchemeUVsForSlot(BODY, { X = coat[1], Y = coat[2], Z = coat[3] })
 end
 
+function World.spawnOne(pawn, spot)
+    local region = valid(spot.region) and spot.region or World.regions(pawn)[1]
+    local u = engine():spawnAnimal(HOUND, { X = spot.x, Y = spot.y, Z = spot.z }, region)
+    assert(valid(u), "spawnAnimal gave no greyhound")
+    return u
+end
+
 -- The game's own greyhound, the one hunting camps order, set in a ring around the spot.
 function World.spawnPack(pawn, spot, n, config)
-    local region = spot.region
-    if not valid(region) then
-        pawn:getAllCommandedRegions():ForEach(function(_, r) region = r:get() return true end)
-    end
     local hounds = {}
     for i = 1, n do
         local a = 2 * math.pi * i / n
-        local at = { X = spot.x + config.spread * math.cos(a), Y = spot.y + config.spread * math.sin(a), Z = spot.z }
-        local u = engine():spawnAnimal(HOUND, at, region)
-        assert(valid(u), "spawnAnimal gave no greyhound")
+        local u = World.spawnOne(pawn, { x = spot.x + config.spread * math.cos(a), y = spot.y + config.spread * math.sin(a),
+                                         z = spot.z, region = spot.region })
         if config.coat then World.recolour(u, config.coat) end
         hounds[#hounds+1] = u
     end
@@ -124,6 +157,16 @@ function World.deposit(building, item, amount)
     building:addToInventory({ Type = item, amt = amount })
 end
 
+function World.stock(building, item)
+    return building:getStockOfGood(item, false, false)
+end
+
+function World.feed(pawn)
+    local out = {}
+    pawn:getLog():ForEach(function(_, e) out[#out+1] = e:get() end)
+    return out
+end
+
 -- A news feed entry. Clicking it moves the camera to the actor.
 function World.notify(pawn, feed, title, body, actor)
     if feed.tag == "" then return end
@@ -135,23 +178,23 @@ function World.notify(pawn, feed, title, body, actor)
     pawn:addLog(FName(feed.tag), title, body, 0, pos, actor)
 end
 
--- Read-only report for checking this build against the assumptions above.
-function World.inspect(log, pack)
-    local ok, day, year = pcall(World.calendar)
-    log(ok and ("Day %s, year %s"):format(tostring(day), tostring(year)) or ("No calendar: " .. tostring(day)))
-    local pawn = World.player()
-    log(("Wild deer and hares (spots in the woods): %d"):format(#World.woods(pawn)))
-    local hounds = 0
+function World.greyhounds()
+    local out = {}
     for _, u in ipairs(units()) do
-        if valid(u) and u.currentUnitRole == HOUND then
-            hounds = hounds + 1
-            local c = u:getVAMPColorSchemeUVsForSlot(BODY)
-            log(("Greyhound at %.0f,%.0f: dead=%s owner=%s following=%s coat=%.3f,%.3f,%.3f texture=%s"):format(
-                u.realPos.X, u.realPos.Y, tostring(u.dead), valid(u.ownerPawn) and (same(u.ownerPawn, pawn) and "you" or "other") or "none",
-                tostring(valid(u.following)), c.X, c.Y, c.Z, tostring(u:getVAMPTextureVariationIDForSlot(BODY))))
-        end
+        if valid(u) and u.currentUnitRole == HOUND then out[#out+1] = u end
     end
-    log(("Greyhounds in the world: %d. Feral pack alive: %d"):format(hounds, pack))
+    return out
 end
+
+function World.coat(u)
+    local c = u:getVAMPColorSchemeUVsForSlot(BODY)
+    return { c.X, c.Y, c.Z }
+end
+
+function World.texture(u)
+    return u:getVAMPTextureVariationIDForSlot(BODY)
+end
+
+World.same = same
 
 return World
