@@ -1,0 +1,30 @@
+name: Warnings tests and package
+on:
+  push:
+    paths: ["warnings/**", ".github/workflows/warnings.yml"]
+  pull_request:
+    paths: ["warnings/**", ".github/workflows/warnings.yml"]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: warnings
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Lua
+        run: sudo apt-get update && sudo apt-get install -y lua5.4
+      - name: Run tests
+        run: lua5.4 tests/run.lua
+      - name: Build and verify ZIP
+        run: python3 tools/package.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Windows-test-package
+          path: warnings/dist/ManorLordsWarnings.zip
+          if-no-files-found: error
